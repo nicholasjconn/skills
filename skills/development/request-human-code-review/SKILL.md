@@ -21,8 +21,10 @@ Pause when the reviewer requests discussion or a decision is needed.
 
 For follow-up rounds of the same review, reuse the same comparison scope so
 unchanged files keep their reviewed checkmarks: update the same `--patch` path
-in place, or keep the same `--repo`, `--base`, and `--merge-base` flags without
-pinning a changing commit SHA in `--head`.
+in place, or stay on the same branch with the same `--repo`, `--base`,
+`--head`, and `--merge-base` arguments (using a stable ref or omitting `--head`
+on a branch, rather than pinning a changing commit SHA or committing on a
+detached `HEAD`).
 
 For any other status, report it and pause. If the status is `pending`, ask the
 user to submit the review. Missing comments do not imply approval.
