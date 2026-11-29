@@ -19,13 +19,6 @@ comments, its lines and selected text. Then apply actionable feedback and verify
 the changes.
 Pause when the reviewer requests discussion or a decision is needed.
 
-For follow-up rounds of the same review, reuse the same comparison scope so
-unchanged files keep their reviewed checkmarks: update the same `--patch` path
-in place, or stay on the same branch with the same `--repo`, `--base`,
-`--head`, and `--merge-base` arguments (using a stable ref or omitting `--head`
-on a branch, rather than pinning a changing commit SHA or committing on a
-detached `HEAD`).
-
 For any other status, report it and pause. If the status is `pending`, ask the
 user to submit the review. Missing comments do not imply approval.
 If the user asks to recover saved comments, run
@@ -33,3 +26,11 @@ If the user asks to recover saved comments, run
 status. If it is `submitted`, tell the user and handle `comments` as submitted
 feedback using the steps above. Otherwise, report `unsubmitted_comments` as
 drafts and wait for the user to decide how to use them.
+
+For follow-up rounds of the same review, reuse the same comparison scope (and
+`--state-dir`, if set) so unchanged files keep their reviewed checkmarks: update
+the same `--patch` path in place, or stay on the same branch with the same
+`--repo`, stable `--base`, `--head`, and `--merge-base` arguments (omit `--head`
+for working-tree reviews, or pass a moving ref like `--head HEAD` when using
+`--merge-base`, rather than pinning a changing commit SHA or committing on a
+detached `HEAD`).
