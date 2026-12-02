@@ -180,6 +180,87 @@ async (page) => {
     await folder(folderPath).click({button: 'right'});
     await menu.getByRole('button', {name: 'Collapse a/shared/ diffs (3 files)'}).click();
     assert(posts.length === 2, 'Collapsing an already reviewed folder wrote to storage');
+    await filter.fill('no-such-file');
+    assert(await page.getByRole('button', {name: 'General comment', exact: true}).isVisible(),
+      'General comment action disappeared while files were collapsed and filtered');
+
+    const generalPage = await page.context().newPage();
+    try {
+      const recorded = {comment: [], delete: [], submit: []};
+      let failNextSubmit = true;
+      await generalPage.setViewportSize({width: 390, height: 844});
+      await generalPage.route(`${origin}/**`, route => {
+        const path = route.request().url().slice(origin.length + 1);
+        if (path === '') {
+          const body = template.replace('REVIEW_SNAPSHOT', () => JSON.stringify({comparison: {patch: 'empty.patch'}, files: []}))
+            .replace('REVIEW_STATE', () => JSON.stringify({comments: [], reviewed: []}));
+          return route.fulfill({contentType: 'text/html', body});
+        }
+        if (path in recorded) {
+          const data = route.request().postDataJSON();
+          recorded[path].push(data);
+          if (path === 'submit' && failNextSubmit) {
+            failNextSubmit = false;
+            return route.fulfill({status: 500, json: {error: 'Temporary submit error'}});
+          }
+          const reply = path === 'comment' ? {id: data.id ?? 'gen-1', scope: 'general', path: null, body: data.body}
+            : path === 'submit' ? {status: 'submitted'} : {};
+          return route.fulfill({json: reply});
+        }
+        return route.fulfill({path: `${assets}/${path || 'review.html'}`});
+      });
+      await generalPage.goto(origin);
+      const btn = name => generalPage.getByRole('button', {name, exact: true});
+      const dialog = generalPage.getByRole('dialog', {name: 'Submit review'});
+      const summary = dialog.getByRole('textbox', {name: 'Review summary', exact: true});
+      const requestChanges = dialog.getByRole('button', {name: 'Request changes', exact: true});
+      const saveGeneral = async (trigger, label, text) => {
+        await btn(trigger).click();
+        await generalPage.getByRole('textbox', {name: label, exact: true}).fill(text);
+        await btn('Save comment').click();
+      };
+      await btn('Submit review').click();
+      await dialog.getByText('Add a review summary or at least one comment to request changes.').waitFor();
+      assert(await requestChanges.isDisabled() && await dialog.getByRole('button', {name: 'Approve', exact: true}).isEnabled(),
+        'Request changes should require summary or comments');
+      await summary.fill('   ');
+      assert(await requestChanges.isDisabled(), 'Whitespace-only summary should not enable Request changes');
+      await summary.fill('Needs tests');
+      assert(await requestChanges.isEnabled(), 'Summary should enable Request changes');
+      await summary.fill('');
+      assert(await requestChanges.isDisabled(), 'Clearing summary should disable Request changes');
+      await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
+
+      await saveGeneral('General comment', 'General comment', 'Check architecture');
+      await generalPage.locator('#review-comment-total').filter({hasText: '1 comment'}).waitFor();
+      await saveGeneral('Edit general comment', 'Edit comment', 'Updated note');
+      await generalPage.getByRole('article').filter({hasText: 'Updated note'}).waitFor();
+      await btn('Submit review').click();
+      assert(await requestChanges.isEnabled(), 'General comment should enable Request changes without summary');
+      await summary.fill('Keep me on retry');
+      await requestChanges.click();
+      await dialog.getByText('Temporary submit error').waitFor();
+      assert(await summary.inputValue() === 'Keep me on retry', 'Failed submit cleared summary');
+      await summary.fill('');
+      await requestChanges.click();
+      await generalPage.getByText('Changes requested and submitted. You can close this tab.').waitFor();
+
+      await generalPage.goto(origin);
+      await saveGeneral('General comment', 'General comment', 'Temp');
+      await btn('Delete general comment').click();
+      await generalPage.locator('#review-comment-total').filter({hasText: '0 comments'}).waitFor();
+      await btn('Submit review').click();
+      await summary.fill('  Looks good  ');
+      await dialog.getByRole('button', {name: 'Approve', exact: true}).click();
+      await generalPage.getByText('Review approved and submitted. You can close this tab.').waitFor();
+      assert(recorded.comment[0].scope === 'general' && recorded.comment[1].id === 'gen-1' && recorded.delete[0].id === 'gen-1',
+        'Unexpected general comment payloads');
+      assert(JSON.stringify(recorded.submit) === JSON.stringify([
+        {approved: false, summary: 'Keep me on retry'}, {approved: false, summary: null}, {approved: true, summary: 'Looks good'},
+      ]), `Unexpected submit payloads: ${JSON.stringify(recorded.submit)}`);
+    } finally {
+      await generalPage.close();
+    }
 
     const fallback = await page.context().newPage();
     try {
@@ -210,7 +291,7 @@ async (page) => {
     } finally {
       await fallback.close();
     }
-    return 'PASS: failed comment retry, mark and thread controls, folder selection and save, native and fallback menus';
+    return 'PASS: failed comment retry, general comments, submit dialog, mark and thread controls, folder selection and save, native and fallback menus';
   } finally {
     finishSave?.(false);
     finishComment?.(false);

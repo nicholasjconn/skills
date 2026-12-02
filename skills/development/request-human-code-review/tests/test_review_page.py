@@ -59,6 +59,13 @@ class ReviewPage(unittest.TestCase):
             if check:
                 raise
 
+    def post_error(self, url, route, data):
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            self.post(url, route, data)
+        with raised.exception as response:
+            self.assertEqual(response.code, 400)
+            return json.load(response)["error"]
+
     def page(self, url):
         with urllib.request.urlopen(url, timeout=30) as response:
             document = response.read()
@@ -301,13 +308,64 @@ class ReviewPage(unittest.TestCase):
         self.assertEqual(drafts["status"], "pending")
         self.assertEqual([comment["body"] for comment in drafts["unsubmitted_comments"]], ["Why ten?"])
 
-        self.post(url, "submit", {})
+        self.post(url, "submit", {"approved": False, "summary": "  Needs follow-up  "})
 
         result = json.loads(self.tool("result", review["session"]).stdout)
         self.assertEqual(result["status"], "submitted")
+        self.assertIs(result["approved"], False)
+        self.assertEqual(result["summary"], "Needs follow-up")
         comment, = result["comments"]
-        self.assertEqual((comment["path"], comment["selected_text"], comment["end"]["new_line"]), ("notes.txt", "line 10", 10))
+        self.assertEqual((comment["scope"], comment["path"], comment["side"], comment["start_line"], comment["end_line"]),
+                         ("inline", "notes.txt", "new", 10, 10))
+        self.assertEqual((comment["selected_text"], comment["start"]["new_line"], comment["end"]["new_line"]), ("line 10", 10, 10))
         self.assertEqual([file["reviewed"] for file in result["files"]], [True])
+
+    def test_general_comments_and_submit_validation(self):
+        (self.repo / "notes.txt").write_text("unchanged\n")
+        self.commit()
+        review = self.start()
+        url = review["url"]
+
+        first = self.post(url, "comment", {"scope": "general", "body": "  Check design  "})
+        second = self.post(url, "comment", {"scope": "general", "body": "Remove me"})
+        self.assertEqual((first["scope"], first["path"], first["body"], "file" in first), ("general", None, "Check design", False))
+        self.assertEqual((second["scope"], second["path"]), ("general", None))
+        edited = self.post(url, "comment", {"id": first["id"], "body": "Updated design note"})
+        self.assertEqual((edited["scope"], edited["path"], edited["body"], "updated_at" in edited),
+                         ("general", None, "Updated design note", True))
+        self.post(url, "delete", {"id": second["id"]})
+        for bad in ({"scope": "general", "file": "0", "body": "x"}, {"scope": "general", "selection": {"side": "new"}, "body": "x"},
+                    {"file": None, "body": "x"}, {"body": "x"}, {"scope": "other", "body": "x"}):
+            self.post_error(url, "comment", bad)
+
+        _, progress = self.page(url)
+        self.assertEqual([(c["scope"], c["path"], c["body"]) for c in progress["comments"]],
+                         [("general", None, "Updated design note")])
+        drafts = json.loads(self.tool("result", review["session"], "--include-unsubmitted").stdout)
+        self.assertEqual((drafts["status"], "approved" in drafts, [c["body"] for c in drafts["unsubmitted_comments"]]),
+                         ("pending", False, ["Updated design note"]))
+
+        self.post(url, "submit", {"approved": False})
+        result = json.loads(self.tool("result", review["session"]).stdout)
+        self.assertEqual((result["status"], result["approved"], result["summary"], result["files"]),
+                         ("submitted", False, None, []))
+        self.assertEqual([(c["scope"], c["path"], c["body"]) for c in result["comments"]],
+                         [("general", None, "Updated design note")])
+
+        empty = self.start()
+        for bad in ({}, {"approved": "true"}, {"approved": 1}, {"approved": True, "summary": 5},
+                    {"approved": True, "summary": "x" * 12001}, {"approved": False}, {"approved": False, "summary": "   "}):
+            self.post_error(empty["url"], "submit", bad)
+        self.post(empty["url"], "submit", {"approved": True, "summary": "   "})
+        approved = json.loads(self.tool("result", empty["session"]).stdout)
+        self.assertEqual((approved["status"], approved["approved"], approved["summary"], approved["comments"]),
+                         ("submitted", True, None, []))
+
+        summary_only = self.start()
+        self.post(summary_only["url"], "submit", {"approved": False, "summary": "  Add coverage  "})
+        changes = json.loads(self.tool("result", summary_only["session"]).stdout)
+        self.assertEqual((changes["status"], changes["approved"], changes["summary"], changes["comments"]),
+                         ("submitted", False, "Add coverage", []))
 
     def test_binary_and_image_files_report_sizes_and_serve_previews(self):
         old_image, new_image = b"\x89PNG old image", b"\x89PNG a newer image"
