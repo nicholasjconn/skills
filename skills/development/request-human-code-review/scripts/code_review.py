@@ -623,7 +623,15 @@ def annotation(file, target):
             left = 2 * (start["column"] - 1) if row["index"] == start["row"] else 0
             right = 2 * (end["column"] - 1) if row["index"] == end["row"] else len(content)
             contents.append(content[left:right].decode("utf-16-le", errors="surrogatepass"))
-    return {"side": side, "start": start, "end": end, "selected_text": "\n".join(contents)}
+    return {
+        "scope": "inline",
+        "side": side,
+        "start": start,
+        "end": end,
+        "start_line": start[side_line],
+        "end_line": end[side_line],
+        "selected_text": "\n".join(contents),
+    }
 
 
 def connect(state):
@@ -734,15 +742,26 @@ class Review:
                 comment = comments[data["id"]]
                 comment.update(body=body, updated_at=stamp())
             else:
+                scope = data.get("scope")
                 index = data.get("file")
-                file = self.file(index)
-                key = secrets.token_hex(12)
-                if "selection" not in data:
-                    raise ValueError("Specify an inline selection or a file comment")
-                selection = data["selection"]
-                anchor = {"scope": "file"} if selection is None else annotation(file, selection)
-                comment = {"id": key, "file": index, **file.metadata(), "body": body,
-                           "created_at": stamp(), **anchor}
+                selection = data.get("selection")
+                if scope == "general":
+                    if index is not None:
+                        raise ValueError("General comments cannot specify a file")
+                    if selection is not None:
+                        raise ValueError("General comments cannot specify a selection")
+                    key = secrets.token_hex(12)
+                    comment = {"id": key, "scope": "general", "path": None, "body": body, "created_at": stamp()}
+                elif scope is not None:
+                    raise ValueError("Unknown comment scope")
+                else:
+                    file = self.file(index)
+                    if "selection" not in data:
+                        raise ValueError("Specify an inline selection or a file comment")
+                    anchor = {"scope": "file"} if selection is None else annotation(file, selection)
+                    key = secrets.token_hex(12)
+                    comment = {"id": key, "file": index, **file.metadata(), "body": body,
+                               "created_at": stamp(), **anchor}
                 comments[key] = comment
             self.save(db, status, payload)
             return comment
@@ -752,8 +771,23 @@ class Review:
             comments.pop(data["id"], None)
             self.save(db, status, payload)
             return {}
-        if route in ("submit", "cancel"):
-            return self.finish(db, "submitted" if route == "submit" else "cancelled", payload)
+        if route == "submit":
+            approved = data.get("approved")
+            if type(approved) is not bool:
+                raise ValueError("Choose whether to approve or request changes")
+            raw_summary = data.get("summary")
+            if raw_summary is not None and not isinstance(raw_summary, str):
+                raise ValueError("Review summary must be text")
+            summary = raw_summary.strip() if isinstance(raw_summary, str) else ""
+            if len(summary) > 12000:
+                raise ValueError("Enter a review summary of up to 12,000 characters")
+            summary = summary or None
+            if not approved and summary is None and not comments:
+                raise ValueError("Requesting changes requires a review summary or at least one comment")
+            payload.update(approved=approved, summary=summary)
+            return self.finish(db, "submitted", payload)
+        if route == "cancel":
+            return self.finish(db, "cancelled", payload)
         raise KeyError(route)
 
     def save(self, db, status, payload):
@@ -1000,7 +1034,7 @@ def main():
         command.add_argument("--merge-base", action="store_true", help="Compare from the merge base of --base and --head")
         command.add_argument("--tailscale", action="store_true", help="Share privately on the tailnet over HTTPS using Tailscale Serve")
     worker.add_argument("--session")
-    read = commands.add_parser("result", help="Print the review status and submitted comments as JSON")
+    read = commands.add_parser("result", help="Print the review status, verdict, summary, and submitted comments as JSON")
     read.add_argument("session", help="Session ID returned by start")
     read.add_argument("--include-unsubmitted", action="store_true", help="Return saved comments separately when a review was not submitted")
     args = parser.parse_args()

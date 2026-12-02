@@ -68,6 +68,18 @@
     <div id="sidebar-divider" class="resize-handle sidebar-divider" role="separator" tabindex="0"
          aria-orientation="vertical" aria-label="Changed files width" aria-controls="changed-files"></div>
     <main id="diffs">
+      <section id="general-comments" class="general-card" aria-labelledby="general-comments-title">
+        <header class="general-heading">
+          <div class="general-overview">
+            <h2 id="general-comments-title">General comments</h2>
+            <span id="general-comment-count" class="comment-count" aria-live="polite"></span>
+          </div>
+          <div class="actions">
+            <button id="add-general-comment" class="comment-on-file" type="button">General comment</button>
+          </div>
+        </header>
+        <div id="general-thread" class="file-thread" hidden></div>
+      </section>
       <p id="empty" hidden>No changed files in this comparison.</p>
     </main>
   </div>
@@ -87,5 +99,24 @@
       </div>
     </form>
   </section>
+  <dialog id="submit-dialog" aria-labelledby="submit-dialog-title" tabindex="-1">
+    <div class="submit-panel">
+      <div class="submit-heading">
+        <h2 id="submit-dialog-title">Submit review</h2>
+        <p id="submit-status" class="submit-status"></p>
+      </div>
+      <div class="submit-field">
+        <label for="review-summary">Review summary</label>
+        <textarea id="review-summary" maxlength="12000" rows="4" placeholder="Optional overall feedback…"></textarea>
+      </div>
+      <p id="submit-hint" class="submit-hint" role="status" hidden></p>
+      <p id="submit-error" role="alert" hidden></p>
+      <div class="actions submit-actions">
+        <button id="cancel-submit" type="button">Cancel</button>
+        <button id="request-changes" class="danger" type="button" aria-describedby="submit-hint">Request changes</button>
+        <button id="approve-review" class="primary" type="button">Approve</button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

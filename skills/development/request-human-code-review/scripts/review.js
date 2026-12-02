@@ -3,6 +3,11 @@
 const byId = id => document.getElementById(id);
 const editor = byId('editor');
 const commentBody = byId('comment-body');
+const generalThread = byId('general-thread');
+const generalCommentCount = byId('general-comment-count');
+const addGeneralComment = byId('add-general-comment');
+const submitDialog = byId('submit-dialog');
+const reviewSummary = byId('review-summary');
 const layoutSelect = byId('diff-layout');
 const masthead = document.querySelector('.masthead');
 const fileReviewActions = byId('file-review-actions');
@@ -21,6 +26,7 @@ let dragging = null;
 let pressedSelection = null;
 let editing = null;
 let savingComment = false;
+let submitting = false;
 let baselineWidth = 50;
 let editorRevealFrame = null;
 const collapsedFolders = new WeakSet();
@@ -226,6 +232,15 @@ function countLabel(count, singular) {
   return `${count.toLocaleString()} ${singular}${count === 1 ? '' : 's'}`;
 }
 
+function isGeneralComment(comment) {
+  return comment.scope === 'general' || comment.file == null;
+}
+
+function updateGeneralCommentCount() {
+  const count = comments.filter(isGeneralComment).length;
+  generalCommentCount.textContent = countLabel(count, 'comment');
+}
+
 function updateReviewCommentTotal() {
   const total = byId('review-comment-total');
   const label = countLabel(comments.length, 'comment');
@@ -233,15 +248,15 @@ function updateReviewCommentTotal() {
 }
 
 function reviewMarkAvailable() {
-  return !editing && !savingComment && !views.some(view => view.savingMark);
+  return !editing && !savingComment && !submitting && !views.some(view => view.savingMark);
 }
 
 function fileMarkAvailable(view) {
-  return !savingComment && !view.savingMark && editing?.view !== view;
+  return !savingComment && !submitting && !view.savingMark && editing?.view !== view;
 }
 
 function commentActionAvailable(view, id) {
-  return !editing && !savingComment && !view.savingMark && !deletingComments.has(id);
+  return !editing && !savingComment && !submitting && !view?.savingMark && !deletingComments.has(id);
 }
 
 function fileReviewActionsOpen() {
@@ -490,8 +505,12 @@ byId('mark-selected').addEventListener('click', () => {
 
 function updateReviewActions() {
   if (fileReviewActionsOpen()) dismissFileReviewActions()?.focus({preventScroll: true});
-  byId('submit-review').disabled = Boolean(editing) || savingComment || deletingComments.size > 0 || views.some(view => view.savingMark);
-  layoutSelect.disabled = Boolean(editing);
+  byId('submit-review').disabled = Boolean(editing) || savingComment || submitting || deletingComments.size > 0 || views.some(view => view.savingMark);
+  layoutSelect.disabled = Boolean(editing) || submitting;
+  addGeneralComment.disabled = !commentActionAvailable(null);
+  generalThread.querySelectorAll('.comment-actions button').forEach(action => {
+    action.disabled = !commentActionAvailable(null, action.closest('.comment').dataset.commentId);
+  });
   views.forEach(view => {
     view.mark.disabled = !fileMarkAvailable(view);
     view.commentOnFile.disabled = !commentActionAvailable(view);
@@ -699,7 +718,7 @@ class FileView {
   }
 
   updateCommentCount() {
-    const count = comments.filter(comment => Number(comment.file) === this.index).length;
+    const count = comments.filter(comment => !isGeneralComment(comment) && Number(comment.file) === this.index).length;
     this.commentCount.textContent = countLabel(count, 'comment');
   }
 
@@ -734,7 +753,7 @@ class FileView {
       expand.addEventListener('click', () => this.expandContext(gap, direction));
       row.append(expand);
     }
-    const hiddenComments = comments.filter(comment => comment.side && Number(comment.file) === this.index &&
+    const hiddenComments = comments.filter(comment => comment.side && !isGeneralComment(comment) && Number(comment.file) === this.index &&
       gap.index <= comment.end.row && comment.end.row < gap.index + gap.count).length;
     const lines = `${gap.count.toLocaleString()} unchanged ${gap.count === 1 ? 'line' : 'lines'}`;
     const marker = hiddenComments ? ` · ${countLabel(hiddenComments, 'comment')}` : '';
@@ -890,26 +909,8 @@ class FileView {
       }
       return threads.get(point.line)[target.side];
     };
-    for (const comment of comments.filter(item => Number(item.file) === this.index && item.id !== editing?.id)) {
-      const target = {...comment, view: this};
-      const entry = element('article', 'comment');
-      entry.dataset.commentId = comment.id;
-      const header = element('div', 'comment-header');
-      const actions = element('div', 'comment-actions');
-      const edit = button('comment-edit', 'Edit');
-      const remove = button('comment-delete', 'Delete');
-      edit.disabled = remove.disabled = !commentActionAvailable(this, comment.id);
-      edit.setAttribute('aria-label', target.side ? `Edit comment on ${locationLabel(target)}` : 'Edit file comment');
-      remove.setAttribute('aria-label', target.side ? `Delete comment on ${locationLabel(target)}` : 'Delete file comment');
-      edit.addEventListener('click', () => openEditor(target));
-      remove.addEventListener('click', () => deleteSavedComment(target));
-      entry.addEventListener('mouseenter', () => { if (!editing && !selection) highlight(target); });
-      entry.addEventListener('mouseleave', () => { if (!editing) highlight(null); });
-      if (comment.pending) actions.append(element('span', 'saving-status', 'Saving…'));
-      else actions.append(edit, remove);
-      header.append(element('span', 'comment-location', locationLabel(target)), actions);
-      entry.append(header, element('p', 'comment-body', comment.body));
-      anchor(comment)?.append(entry);
+    for (const comment of comments.filter(item => !isGeneralComment(item) && Number(item.file) === this.index && item.id !== editing?.id)) {
+      anchor(comment)?.append(commentArticle({...comment, view: this}));
     }
     if (editing?.view === this) anchor(editing)?.append(editor);
     if (focused && this.body.contains(editor)) focused.focus({preventScroll: true});
@@ -919,6 +920,43 @@ class FileView {
   sourceAt(side, index) {
     return this.sources.find(item => item.index === index && (item.side === side || item.side === 'both'));
   }
+}
+
+function commentArticle(target) {
+  const entry = element('article', 'comment');
+  entry.dataset.commentId = target.id;
+  const header = element('div', 'comment-header');
+  const actions = element('div', 'comment-actions');
+  const edit = button('comment-edit', 'Edit');
+  const remove = button('comment-delete', 'Delete');
+  edit.disabled = remove.disabled = !commentActionAvailable(target.view, target.id);
+  const label = target.side ? `comment on ${locationLabel(target)}`
+    : target.view ? 'file comment' : 'general comment';
+  edit.setAttribute('aria-label', `Edit ${label}`);
+  remove.setAttribute('aria-label', `Delete ${label}`);
+  edit.addEventListener('click', () => openEditor(target));
+  remove.addEventListener('click', () => deleteSavedComment(target));
+  if (target.view) {
+    entry.addEventListener('mouseenter', () => { if (!editing && !selection) highlight(target); });
+    entry.addEventListener('mouseleave', () => { if (!editing) highlight(null); });
+  }
+  if (target.pending) actions.append(element('span', 'saving-status', 'Saving…'));
+  else actions.append(edit, remove);
+  header.append(element('span', 'comment-location', locationLabel(target)), actions);
+  entry.append(header, element('p', 'comment-body', target.body));
+  return entry;
+}
+
+function renderGeneralComments() {
+  const focused = editor.contains(document.activeElement) ? document.activeElement : null;
+  if (generalThread.contains(editor)) document.body.append(editor);
+  generalThread.replaceChildren();
+  for (const comment of comments.filter(item => isGeneralComment(item) && item.id !== editing?.id)) {
+    generalThread.append(commentArticle({...comment, view: null}));
+  }
+  if (editing && !editing.view) generalThread.append(editor);
+  generalThread.hidden = generalThread.childElementCount === 0;
+  if (focused && generalThread.contains(editor)) focused.focus({preventScroll: true});
 }
 
 function offsetInside(source, container, offset) {
@@ -933,7 +971,7 @@ function nodeElement(node) {
 }
 
 function locationLabel(target) {
-  if (!target.side) return 'File comment';
+  if (!target.side) return target.view ? 'File comment' : 'General comment';
   const line = point => point[`${target.side}_line`];
   const start = line(target.start);
   const end = line(target.end);
@@ -1056,7 +1094,7 @@ function revealCommentEditor() {
   }
   if (document.activeElement !== commentBody) return;
   // Both the editor rect and these visible bounds are layout-viewport relative.
-  const fileHeadingHeight = narrow.matches ? 0 : editing.view.panel.firstElementChild.offsetHeight;
+  const fileHeadingHeight = narrow.matches || !editing.view ? 0 : editing.view.panel.firstElementChild.offsetHeight;
   const top = Math.max(offset, masthead.getBoundingClientRect().bottom + fileHeadingHeight) + 8;
   const bottom = offset + height - 8;
   const form = editor.getBoundingClientRect();
@@ -1079,24 +1117,27 @@ function focusEditor() {
 }
 
 function openEditor(target, body = target.body ?? '') {
-  if (savingComment || target.view.savingMark || deletingComments.has(target.id)) return;
+  if (savingComment || submitting || target.view?.savingMark || deletingComments.has(target.id)) return;
   if (editing) {
     focusEditor();
     return;
   }
   editing = target;
-  target.view.setExpanded(true);
+  target.view?.setExpanded(true);
   clearSelection();
   highlight(target);
-  byId('editor-title').textContent = target.id ? 'Edit comment' : target.side ? 'Comment on code' : 'Comment on file';
-  byId('anchor').textContent = target.side ? locationLabel(target) : target.view.file.path;
+  byId('editor-title').textContent = target.id ? 'Edit comment'
+    : target.side ? 'Comment on code' : target.view ? 'Comment on file' : 'General comment';
+  byId('anchor').textContent = target.side ? locationLabel(target)
+    : target.view ? target.view.file.path : 'Applies to the whole review';
   byId('quote').hidden = !target.selected_text;
   byId('quote').textContent = target.selected_text ?? '';
   commentBody.value = body;
   byId('delete-comment').hidden = !target.id;
   showError(null, byId('editor-error'));
   updateReviewActions();
-  target.view.renderThreads();
+  if (target.view) target.view.renderThreads();
+  else renderGeneralComments();
   editor.hidden = false;
   focusEditor();
 }
@@ -1107,7 +1148,8 @@ function closeEditor() {
   editor.hidden = true;
   document.body.style.removeProperty('--editor-bottom-inset');
   highlight(null);
-  view.renderThreads();
+  if (view) view.renderThreads();
+  else renderGeneralComments();
   updateReviewActions();
   updateLayout();
 }
@@ -1149,7 +1191,8 @@ editor.addEventListener('keydown', event => {
 async function deleteComment(target) {
   await request('delete', {id: target.id});
   replaceComment(target.id, null);
-  target.view.updateCommentCount();
+  if (target.view) target.view.updateCommentCount();
+  else updateGeneralCommentCount();
 }
 
 async function deleteSavedComment(target) {
@@ -1164,8 +1207,9 @@ async function deleteSavedComment(target) {
     showError(error);
   } finally {
     deletingComments.delete(target.id);
-    target.view.renderThreads();
-    if (editing?.view === target.view) focusEditor();
+    if (target.view) target.view.renderThreads();
+    else renderGeneralComments();
+    if (editing && editing.view === target.view) focusEditor();
     updateReviewActions();
   }
 }
@@ -1208,24 +1252,34 @@ async function saveComment() {
   }
   const previous = comments.find(item => item.id === id);
   const pending = id ?? 'pending';
-  const file = String(view.index);
+  const file = view ? String(view.index) : null;
   savingComment = true;
-  replaceComment(pending, {id: pending, file, side, start, end, selected_text, body, pending: true});
-  view.updateCommentCount();
+  replaceComment(pending, view
+    ? {id: pending, file, side, start, end, selected_text, body, pending: true}
+    : {id: pending, scope: 'general', path: null, body, pending: true});
+  if (view) view.updateCommentCount();
+  else updateGeneralCommentCount();
   closeEditor();
   let failure;
   try {
     const position = ({row, column}) => ({row, column});
-    const selection = side ? {side, start: position(start), end: position(end)} : null;
-    const saved = await request('comment', {id, file, selection, body});
+    const payload = view
+      ? {id, file, selection: side ? {side, start: position(start), end: position(end)} : null, body}
+      : {id, scope: 'general', body};
+    const saved = await request('comment', payload);
     replaceComment(pending, saved);
   } catch (error) {
     replaceComment(pending, previous);
     failure = error;
   } finally {
     savingComment = false;
-    view.updateCommentCount();
-    view.renderThreads();
+    if (view) {
+      view.updateCommentCount();
+      view.renderThreads();
+    } else {
+      updateGeneralCommentCount();
+      renderGeneralComments();
+    }
     updateReviewActions();
     updateSelection();
   }
@@ -1235,29 +1289,83 @@ async function saveComment() {
   }
 }
 
+addGeneralComment.addEventListener('click', () => openEditor({view: null}));
 byId('comment-form').addEventListener('submit', event => { event.preventDefault(); saveComment(); });
 byId('delete-comment').addEventListener('click', deleteEditingComment);
 
-async function submitReview() {
+function updateSubmitDialog() {
+  const hasFeedback = comments.length > 0 || Boolean(reviewSummary.value.trim());
+  const hint = byId('submit-hint');
+  hint.textContent = hasFeedback ? '' : 'Add a review summary or at least one comment to request changes.';
+  hint.hidden = hasFeedback;
+  reviewSummary.disabled = submitting;
+  byId('cancel-submit').disabled = submitting;
+  byId('request-changes').disabled = submitting || !hasFeedback;
+  byId('approve-review').disabled = submitting;
+}
+
+function openSubmitDialog() {
+  if (byId('submit-review').disabled || submitDialog.open) return;
+  if (fileReviewActionsOpen()) dismissFileReviewActions();
+  const reviewedCount = views.filter(view => view.file.reviewed).length;
+  const commentSummary = countLabel(comments.length, 'comment');
+  byId('submit-status').textContent = views.length
+    ? `${reviewedCount} / ${views.length} reviewed · ${commentSummary}`
+    : commentSummary;
+  showError(null, byId('submit-error'));
+  updateSubmitDialog();
+  submitDialog.showModal();
+  if (narrow.matches) submitDialog.focus({preventScroll: true});
+  else reviewSummary.focus();
+}
+
+async function submitReview(approved) {
+  if (submitting) return;
+  const summary = reviewSummary.value.trim() || null;
+  if (!approved && !summary && comments.length === 0) {
+    updateSubmitDialog();
+    return;
+  }
   const workspace = byId('workspace');
-  byId('submit-review').disabled = true;
+  submitting = true;
   workspace.inert = true;
+  updateReviewActions();
+  updateSubmitDialog();
   showError(null);
+  showError(null, byId('submit-error'));
   try {
-    await request('submit', {});
+    await request('submit', {approved, summary});
     workspace.hidden = true;
     byId('review-expiry').hidden = true;
     byId('review-actions').hidden = true;
     byId('completion').hidden = false;
-    byId('completion').textContent = 'Review submitted. You can close this tab.';
+    byId('completion').textContent = approved
+      ? 'Review approved and submitted. You can close this tab.'
+      : 'Changes requested and submitted. You can close this tab.';
+    if (submitDialog.open) submitDialog.close();
   } catch (error) {
-    showError(error);
+    submitting = false;
     workspace.inert = false;
     updateReviewActions();
+    updateSubmitDialog();
+    if (submitDialog.open) {
+      showError(error, byId('submit-error'));
+      byId(approved ? 'approve-review' : 'request-changes').focus({preventScroll: true});
+    } else {
+      showError(error);
+    }
   }
 }
 
-byId('submit-review').addEventListener('click', submitReview);
+byId('submit-review').addEventListener('click', openSubmitDialog);
+reviewSummary.addEventListener('input', updateSubmitDialog);
+byId('cancel-submit').addEventListener('click', () => { if (!submitting) submitDialog.close(); });
+byId('request-changes').addEventListener('click', () => submitReview(false));
+byId('approve-review').addEventListener('click', () => submitReview(true));
+submitDialog.addEventListener('cancel', event => { if (submitting) event.preventDefault(); });
+submitDialog.addEventListener('close', () => {
+  if (!byId('workspace').hidden) byId('submit-review').focus({preventScroll: true});
+});
 
 function showExpiryNotice(expiresAt) {
   const date = new Date(expiresAt);
@@ -1293,6 +1401,8 @@ function initialize() {
   result.files.forEach((file, index) => { file.reviewed = progress.reviewed[index]; });
   comments = progress.comments;
   updateReviewCommentTotal();
+  updateGeneralCommentCount();
+  renderGeneralComments();
   const {repo, base, head, merge_base, patch, checkout_branch} = result.comparison;
   byId('source-name').textContent = (patch ?? repo).split('/').pop();
   if (repo) {
