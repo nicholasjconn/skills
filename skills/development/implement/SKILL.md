@@ -16,8 +16,10 @@ capabilities when the selected stage needs them.
 ## Decide Implementation Approach
 
 Inspect the relevant architecture. Reuse existing code and established patterns
-when they fit `<input>`. Resolve substantive requirements and tradeoffs before
-implementation.
+when they fit `<input>`, and evolve awkward existing types or boundaries at the
+source instead of building local workarounds. Resolve substantive requirements
+and tradeoffs before implementation; for an unspecified new public module or
+contract, confirm a short (~15-line) type/API skeleton first.
 
 Before implementation, weigh the cost of each step against the benefit it adds.
 Decide separately:
@@ -65,12 +67,17 @@ different approach in that prompt.
    or broadening the task. Remove unnecessary complexity, duplication, dead
    code, premature abstractions, and tests that cannot detect a product defect.
 
-2. If independent code review is required, dispatch `code_reviewer` to review
-   the implementation against `<input>` and any plan without editing
-   files. Evaluate each finding and fix those that are valid within `<input>`'s
-   scope. Check findings related to explicit requirements against `<input>`
-   before rejecting them. If the fixes are substantial, perform one fresh final
-   review.
+2. If independent code review is required, dispatch `code_reviewer` against
+   `<input>` and any plan (not your internal design notes) without editing
+   files. Tell it to block on material over-engineering and check for:
+
+   - local workarounds around fixable existing types or boundaries
+   - boilerplate added only for literal rule compliance
+   - duplicate work across modified functions and their callers read in full
+
+   Evaluate each finding and fix valid in-scope issues, checking findings tied
+   to explicit requirements against `<input>` before rejecting them. If fixes
+   are substantial, run one fresh final review.
 
 3. Check completion against `<input>` and any plan. Resolve
    gaps until it passes. Passing tests are supporting evidence, not proof of
