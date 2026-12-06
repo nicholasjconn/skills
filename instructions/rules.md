@@ -2,7 +2,7 @@
 ## Guiding Principles
 
 - **Objective-first decisions:** Balance implementation speed, complexity, risk, code size, and scope rather than optimizing any one of them. If the objective to prioritize is unclear, ask the user to clarify it.
-- **No over-engineering:** Do not add files, abstractions, flexibility, or improvements that the objective does not require. Complexity is justified when it is necessary to achieve the objective correctly.
+- **No over-engineering:** Do not add files, abstractions, flexibility, or improvements that the current objective and real workload do not require. Surface the complexity cost of speculative assumptions before building them; complexity is justified only when necessary to achieve the objective correctly.
 - **Revisit costly decisions:** When a prior design choice or small feature begins generating disproportionate complexity, fragility, or workarounds, stop and explicitly revisit that decision—including dropping or redesigning it—rather than building deeper around it.
 - **Follow best practices:** Use current, established practices and standard solutions instead of custom approaches. Escalate when constraints require a deviation.
 - **Root-cause fixes:** Fix root causes rather than surface symptoms, and evolve awkward existing types or boundaries at the source instead of building local workarounds.
