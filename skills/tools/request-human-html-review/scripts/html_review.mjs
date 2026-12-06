@@ -156,12 +156,17 @@ function validateReturnUrl(value) {
 export function injectHtml(html, endpoint, comments, overlayScript, reviewOptions = {}) {
   const serializedComments = serializeAsciiJson(comments)
   const serializedOptions = serializeAsciiJson(reviewOptions)
-  // Replacement callbacks keep `$&` and friends inside comment text literal
-  // rather than letting them expand as replacement patterns.
-  const script = overlayScript
-    .replaceAll('__ENDPOINT__', () => JSON.stringify(endpoint))
-    .replaceAll('__REVIEW_OPTIONS__', () => serializedOptions)
-    .replace('__INITIAL_COMMENTS__', () => serializedComments)
+  // Single-pass replacement ensures injected values (such as a return URL or
+  // comment text) are never rescanned as template markers or replacement tokens.
+  const markers = {
+    __ENDPOINT__: JSON.stringify(endpoint),
+    __REVIEW_OPTIONS__: serializedOptions,
+    __INITIAL_COMMENTS__: serializedComments,
+  }
+  const script = overlayScript.replace(
+    /__(?:ENDPOINT|REVIEW_OPTIONS|INITIAL_COMMENTS)__/g,
+    key => markers[key],
+  )
   const overlay = `<script>${script}</script>`
   let rendered = html
   const needsFavicon = !/<link\b[^>]*\brel\s*=\s*["'][^"']*\bicon\b[^"']*["']/i.test(rendered)
@@ -471,7 +476,7 @@ export async function createReviewServer({
           saveDraft(payload)
         } else if (action === 'submit') {
           if (verdict) {
-            if (typeof payload.approved !== 'boolean') {
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.approved !== 'boolean') {
               throw new Error('Choose whether to approve or request changes')
             }
             if (payload.summary !== undefined && payload.summary !== null && typeof payload.summary !== 'string') {

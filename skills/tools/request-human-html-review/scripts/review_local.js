@@ -21,30 +21,29 @@ if (window.top === window) {
   const openVerdictModal = api => {
     const count = api.getComments().length;
     const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:14px/1.45 system-ui,-apple-system,sans-serif';
-    const card = document.createElement('div');
-    card.style.cssText = 'background:#fff;color:#0f172a;border-radius:12px;max-width:460px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,.3);display:flex;flex-direction:column;gap:12px';
-    card.innerHTML = `<h2 style="margin:0;font-size:17px">Submit HTML Review</h2><p style="margin:0;color:#475569;font-size:13px">${count} pinned comment${count === 1 ? '' : 's'}.</p><textarea rows="3" placeholder="Optional summary (required if requesting changes with no comments)..." style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit"></textarea><div class="sr-v-err" role="alert" style="color:#dc2626;font-size:12px;min-height:16px"></div><div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" data-act="back" style="padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer">Keep Annotating</button><button type="button" data-act="changes" style="padding:7px 12px;border:1px solid #dc2626;border-radius:8px;background:#fff;color:#dc2626;cursor:pointer;font-weight:600">Request Changes</button><button type="button" data-act="approve" style="padding:7px 14px;border:1px solid #15803d;border-radius:8px;background:#15803d;color:#fff;cursor:pointer;font-weight:600">Approve</button></div>`;
-    host.append(card);
-    document.body.append(host);
-    const textarea = card.querySelector('textarea');
-    const errEl = card.querySelector('.sr-v-err');
-    const buttons = [...card.querySelectorAll('button')];
+    const shadow = host.attachShadow({mode: 'open'});
+    shadow.innerHTML = `<style>dialog{border:0;border-radius:12px;max-width:460px;width:calc(100% - 32px);padding:20px;background:#fff;color:#0f172a;box-shadow:0 20px 50px rgba(15,23,42,.3);font:14px/1.45 system-ui,-apple-system,sans-serif}dialog::backdrop{background:rgba(15,23,42,.55)}h2{margin:0 0 6px;font-size:17px}p{margin:0 0 12px;color:#475569;font-size:13px}textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}.err{color:#dc2626;font-size:12px;min-height:16px;margin:8px 0}.row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}button{padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;cursor:pointer;font:inherit}button[data-act=changes]{border-color:#dc2626;color:#dc2626;font-weight:600}button[data-act=approve]{border-color:#15803d;background:#15803d;color:#fff;font-weight:600;padding:7px 14px}</style><dialog><h2>Submit HTML Review</h2><p>${count} pinned comment${count === 1 ? '' : 's'}.</p><textarea rows="3" placeholder="Optional summary (required if requesting changes with no comments)..."></textarea><div class="err" role="alert"></div><div class="row"><button type="button" data-act="back">Keep Annotating</button><button type="button" data-act="changes">Request Changes</button><button type="button" data-act="approve">Approve</button></div></dialog>`;
+    (document.body || document.documentElement).append(host);
+    const dialog = shadow.querySelector('dialog');
+    const textarea = shadow.querySelector('textarea');
+    const errEl = shadow.querySelector('.err');
+    const buttons = [...shadow.querySelectorAll('button')];
     let busy = false;
-    card.addEventListener('click', async event => {
+    const dismiss = () => {
+      if (dialog.open) dialog.close();
+      host.remove();
+      api.resume();
+    };
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      if (!busy) dismiss();
+    });
+    dialog.addEventListener('click', async event => {
       const btn = event.target.closest('button[data-act]');
       if (!btn || busy) return;
-      if (btn.dataset.act === 'back') {
-        host.remove();
-        api.resume();
-        return;
-      }
+      if (btn.dataset.act === 'back') return dismiss();
       const approved = btn.dataset.act === 'approve';
       const summary = textarea.value.trim();
-      if (!approved && !summary && count === 0) {
-        errEl.textContent = 'Requesting changes requires a summary or at least one comment.';
-        return;
-      }
       busy = true;
       errEl.textContent = '';
       buttons.forEach(b => { b.disabled = true; });
@@ -54,6 +53,7 @@ if (window.top === window) {
           body: JSON.stringify({approved, ...(summary ? {summary} : {})}),
         });
         if (!response.ok) throw new Error(await response.text());
+        if (dialog.open) dialog.close();
         host.remove();
         renderDone(approved ? 'Review approved' : 'Changes requested', reviewOptions.return_url ? 'Review submitted.' : 'You can close this tab.');
       } catch (error) {
@@ -62,12 +62,12 @@ if (window.top === window) {
         errEl.textContent = error.message || String(error);
       }
     });
+    dialog.showModal();
     textarea.focus();
   };
   createHtmlReview({
     initialComments: __INITIAL_COMMENTS__,
     saveDraft,
-    requireSavedComment: !reviewOptions.verdict,
     flushOnPageHide(payload) {
       const body = JSON.stringify(payload);
       const queued = navigator.sendBeacon && navigator.sendBeacon(`${endpoint}/draft`, new Blob([body], {type: 'application/json'}));

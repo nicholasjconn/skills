@@ -457,18 +457,10 @@ class ReviewPage(unittest.TestCase):
 
     def test_result_wait_blocks_until_submit_and_validates_return_url(self):
         (self.repo / "note.txt").write_text("changed\n")
-        bad = subprocess.run(
-            [sys.executable, "-B", str(SCRIPT), "--state-dir", str(self.state), "start",
-             "--repo", str(self.repo), "--return-url", "javascript:alert(1)"],
-            capture_output=True, text=True,
-        )
-        self.assertNotEqual(bad.returncode, 0)
-        started = subprocess.run(
-            [sys.executable, "-B", str(SCRIPT), "--state-dir", str(self.state), "start",
-             "--repo", str(self.repo), "--return-url", "http://127.0.0.1:8420/#job=1"],
-            capture_output=True, text=True, check=True,
-        )
-        review = json.loads(started.stdout)
+        for invalid in ("javascript:alert(1)", "http://:80", "https://example.com:70000/"):
+            bad = self.tool("start", "--repo", str(self.repo), "--return-url", invalid)
+            self.assertNotEqual(bad.returncode, 0, invalid)
+        review = self.start("--return-url", "http://127.0.0.1:8420/#job=1")
         page = urllib.request.urlopen(review["url"]).read().decode()
         self.assertIn("http://127.0.0.1:8420/#job=1", page)
         waiter = subprocess.Popen(
@@ -477,6 +469,8 @@ class ReviewPage(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                waiter.wait(timeout=0.3)
             self.post(review["url"], "submit", {"approved": True, "summary": "LGTM"})
             stdout, stderr = waiter.communicate(timeout=5)
             self.assertEqual(waiter.returncode, 0, stderr)

@@ -952,7 +952,11 @@ def validate_return_url(value):
     if value is None:
         return None
     parts = urlsplit(value)
-    if parts.scheme not in ("http", "https") or not parts.netloc:
+    try:
+        _ = parts.port
+    except ValueError as error:
+        raise ValueError("--return-url must be an http:// or https:// URL") from error
+    if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("--return-url must be an http:// or https:// URL")
     return value
 

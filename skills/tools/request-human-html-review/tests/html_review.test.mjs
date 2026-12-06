@@ -421,23 +421,35 @@ test('an upload started before submission cannot replace saved feedback afterwar
 })
 
 test('verdict mode validates approval and return-url cleanly', async t => {
+  await assert.rejects(
+    fileReview(t, { verdict: true, returnUrl: 'javascript:alert(1)' }),
+    /--return-url must be an http:\/\/ or https:\/\/ URL/,
+  )
+  const returnUrl = 'http://127.0.0.1:8420/?next=__INITIAL_COMMENTS__#job=1'
   const review = await fileReview(t, {
-    verdict: true, returnUrl: 'http://127.0.0.1:8420/#job=1',
-    overlayScript: 'const endpoint=__ENDPOINT__;const opts=__REVIEW_OPTIONS__;',
+    verdict: true, returnUrl,
+    overlayScript: 'const endpoint=__ENDPOINT__;const opts=__REVIEW_OPTIONS__;const init=__INITIAL_COMMENTS__;',
   })
-  const page = await fetch(review.reviewUrl)
-  assert.match(await page.text(), /"verdict":true/)
-  const missing = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), { method: 'POST', body: '{}' })
-  assert.equal(missing.status, 400)
-  const emptyReject = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), {
-    method: 'POST', body: JSON.stringify({ approved: false, summary: '   ' }),
-  })
-  assert.equal(emptyReject.status, 400)
+  const html = await (await fetch(review.reviewUrl)).text()
+  assert.match(html, /"verdict":true/)
+  assert.match(html, /const init=\[\];/)
+  for (const body of ['{}', 'null', JSON.stringify({ approved: false, summary: '   ' })]) {
+    const res = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), { method: 'POST', body })
+    assert.equal(res.status, 400)
+  }
   const ok = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), {
     method: 'POST', body: JSON.stringify({ approved: false, summary: 'Tighten hero spacing' }),
   })
   assert.equal(ok.status, 200)
   assert.deepEqual(await review.completion, {
     action: 'submit', comments: [], approved: false, summary: 'Tighten hero spacing',
+  })
+  const bareApprove = await fileReview(t, { verdict: true })
+  const approveRes = await fetch(new URL(`${bareApprove.endpoint}/submit`, bareApprove.reviewUrl), {
+    method: 'POST', body: JSON.stringify({ approved: true }),
+  })
+  assert.equal(approveRes.status, 200)
+  assert.deepEqual(await bareApprove.completion, {
+    action: 'submit', comments: [], approved: true, summary: null,
   })
 })
