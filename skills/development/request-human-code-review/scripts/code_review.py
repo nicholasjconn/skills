@@ -652,6 +652,7 @@ class Review:
         self.state = args.state_dir
         self.session = args.session
         self.expires_at = None
+        self.return_url = validate_return_url(args.return_url)
         self.scope, comparison, self.files = snapshot(args)
         self.assets = {name: ("text/javascript", (ASSETS / name).read_bytes())
                        for name in ("review.js", "images.js")}
@@ -696,6 +697,7 @@ class Review:
         progress = embed({
             "expires_at": self.expires_at, "comments": list(payload["comments"].values()),
             "reviewed": [file["reviewed"] for file in self.file_statuses(db)],
+            **({"return_url": self.return_url} if self.return_url else {}),
         })
         before, after = self.document
         return "text/html", before + progress + after
@@ -946,11 +948,27 @@ def serve_owned(args):
                 review.finish(db, end_status, payload)
 
 
+def validate_return_url(value):
+    if value is None:
+        return None
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in value):
+        raise ValueError("--return-url must be an http:// or https:// URL")
+    try:
+        parts = urlsplit(value)
+        _ = parts.port
+    except ValueError as error:
+        raise ValueError("--return-url must be an http:// or https:// URL") from error
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("--return-url must be an http:// or https:// URL")
+    return value
+
+
 def start(args):
     if args.merge_base and not args.head:
         raise ValueError("--merge-base requires --head")
     if args.patch and (args.base != "HEAD" or args.head or args.merge_base):
         raise ValueError("--patch cannot be combined with Git revision options")
+    return_url = validate_return_url(args.return_url)
     args.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     session = secrets.token_hex(16)
     log_path = args.state_dir / f"{session}.log"
@@ -965,6 +983,8 @@ def start(args):
         command.append("--merge-base")
     if args.tailscale:
         command.append("--tailscale")
+    if return_url:
+        command.append(f"--return-url={return_url}")
     with log_path.open("xb") as log:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=log, start_new_session=True)
@@ -990,18 +1010,20 @@ def result(args):
     if not (args.state_dir / "review.sqlite3").is_file():
         raise ValueError(f"No review state found in {args.state_dir}")
     query = "SELECT status, payload FROM sessions WHERE id = ?"
-    with closing(connect(args.state_dir)) as db, db:
+    with closing(connect(args.state_dir)) as db:
         row = db.execute(query, (args.session,)).fetchone()
         if row is None:
             raise ValueError(f"Unknown review session {args.session}")
         status, raw = row
-        if status == "pending" and (path := owner_path(args.state_dir, args.session)).is_file():
-            with path.open("rb") as ownership:
-                try:
-                    fcntl.flock(ownership, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    pass
-                else:
+    if status == "pending" and (path := owner_path(args.state_dir, args.session)).is_file():
+        with path.open("rb") as ownership:
+            lock_mode = fcntl.LOCK_SH if args.wait else (fcntl.LOCK_SH | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(ownership, lock_mode)
+            except BlockingIOError:
+                pass
+            else:
+                with closing(connect(args.state_dir)) as db, db:
                     status, raw = db.execute(query, (args.session,)).fetchone()
                     if status == "pending":
                         status = "interrupted"
@@ -1033,9 +1055,11 @@ def main():
         command.add_argument("--head", help="Compare this Git revision instead of the working tree")
         command.add_argument("--merge-base", action="store_true", help="Compare from the merge base of --base and --head")
         command.add_argument("--tailscale", action="store_true", help="Share privately on the tailnet over HTTPS using Tailscale Serve")
+        command.add_argument("--return-url", help="Optional http(s) URL linked from the post-submit completion screen")
     worker.add_argument("--session")
     read = commands.add_parser("result", help="Print the review status, verdict, summary, and submitted comments as JSON")
     read.add_argument("session", help="Session ID returned by start")
+    read.add_argument("--wait", action="store_true", help="Block until the review session ends before printing the result")
     read.add_argument("--include-unsubmitted", action="store_true", help="Return saved comments separately when a review was not submitted")
     args = parser.parse_args()
     args.state_dir = args.state_dir.resolve()

@@ -134,17 +134,39 @@ export function loadRestoredComments(path, source) {
   return payload.comments
 }
 
-export function injectHtml(html, endpoint, comments, overlayScript) {
-  const serializedComments = JSON.stringify(comments)
+function serializeAsciiJson(value) {
+  return JSON.stringify(value)
     .replaceAll('<', '\\u003c')
     // File reviews append the overlay through a Latin-1 byte round trip, so
-    // keep restored comment data ASCII-only while preserving Unicode values.
+    // keep injected JSON ASCII-only while preserving Unicode values.
     .replace(/[^\x20-\x7e]/g, unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
-  // Replacement callbacks keep `$&` and friends inside comment text literal
-  // rather than letting them expand as replacement patterns.
-  const script = overlayScript
-    .replaceAll('__ENDPOINT__', () => JSON.stringify(endpoint))
-    .replace('__INITIAL_COMMENTS__', () => serializedComments)
+}
+
+function validateReturnUrl(value) {
+  if (!value) return null
+  let parsed
+  try { parsed = new URL(value) }
+  catch { throw new Error('--return-url must be an http:// or https:// URL') }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error('--return-url must be an http:// or https:// URL')
+  }
+  return parsed.href
+}
+
+export function injectHtml(html, endpoint, comments, overlayScript, reviewOptions = {}) {
+  const serializedComments = serializeAsciiJson(comments)
+  const serializedOptions = serializeAsciiJson(reviewOptions)
+  // Single-pass replacement ensures injected values (such as a return URL or
+  // comment text) are never rescanned as template markers or replacement tokens.
+  const markers = {
+    __ENDPOINT__: JSON.stringify(endpoint),
+    __REVIEW_OPTIONS__: serializedOptions,
+    __INITIAL_COMMENTS__: serializedComments,
+  }
+  const script = overlayScript.replace(
+    /__(?:ENDPOINT|REVIEW_OPTIONS|INITIAL_COMMENTS)__/g,
+    key => markers[key],
+  )
   const overlay = `<script>${script}</script>`
   let rendered = html
   const needsFavicon = !/<link\b[^>]*\brel\s*=\s*["'][^"']*\bicon\b[^"']*["']/i.test(rendered)
@@ -363,6 +385,8 @@ export async function createReviewServer({
   // page gets a secure context on a LAN address (Secure cookies, crypto APIs).
   tls = null,
   publicOrigin = null,
+  verdict = false,
+  returnUrl = null,
   safetyTimeoutMs = REVIEW_SAFETY_TIMEOUT_MS,
   upstreamTimeoutMs = UPSTREAM_RESPONSE_TIMEOUT_MS,
 }) {
@@ -392,10 +416,11 @@ export async function createReviewServer({
   let allowedAuthority = null
   let expectedOrigin = publicOrigin
 
-  const finish = (action, comments = []) => {
+  const validatedReturnUrl = validateReturnUrl(returnUrl)
+  const finish = (action, comments = [], extra = {}) => {
     if (settled) return
     settled = true
-    settle({ action, comments })
+    settle({ action, comments, ...extra })
   }
 
   // Draft writes are idempotent operations on stable comment IDs. Every page
@@ -450,7 +475,23 @@ export async function createReviewServer({
         if (action === 'draft') {
           saveDraft(payload)
         } else if (action === 'submit') {
-          finish(action, draftComments)
+          if (verdict) {
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.approved !== 'boolean') {
+              throw new Error('Choose whether to approve or request changes')
+            }
+            if (payload.summary !== undefined && payload.summary !== null && typeof payload.summary !== 'string') {
+              throw new Error('Review summary must be text')
+            }
+            const summary = typeof payload.summary === 'string' ? payload.summary.trim() : ''
+            if (summary.length > 12_000) throw new Error('Enter a review summary of up to 12,000 characters')
+            const normalizedSummary = summary || null
+            if (!payload.approved && normalizedSummary === null && draftComments.length === 0) {
+              throw new Error('Requesting changes requires a summary or at least one comment')
+            }
+            finish(action, draftComments, { approved: payload.approved, summary: normalizedSummary })
+          } else {
+            finish(action, draftComments)
+          }
           log('info', 'Review submitted', { comments: draftComments.length })
         } else if (!settled) {
           finish(action)
@@ -465,7 +506,11 @@ export async function createReviewServer({
       return
     }
 
-    const inject = html => injectHtml(html, endpoint, draftComments, overlayScript)
+    const reviewOptions = {
+      ...(verdict ? { verdict: true } : {}),
+      ...(validatedReturnUrl ? { return_url: validatedReturnUrl } : {}),
+    }
+    const inject = html => injectHtml(html, endpoint, draftComments, overlayScript, reviewOptions)
     if (source.type === 'file') {
       if (['GET', 'HEAD'].includes(request.method) && requested.pathname === reviewPath) {
         try {
@@ -588,6 +633,8 @@ Options:
   --tls-key PATH            PEM private key for --tls-cert (both or neither)
   --tailscale               Share privately over HTTPS using Tailscale Serve
   --tailscale-port PORT     Choose an unused public HTTPS port (otherwise allocated)
+  --verdict                 Prompt for Approve / Request Changes + summary on submit
+  --return-url URL          Optional http(s) URL linked from the completion screen
   --help                    Show this help
 
 The source may be an existing .html/.htm file or an http:// URL on localhost,
@@ -595,7 +642,7 @@ The source may be an existing .html/.htm file or an http:// URL on localhost,
 }
 
 function parseArgs(argv) {
-  const args = { asynchronous: false, worker: false, no_open: false, port: 0, host: null }
+  const args = { asynchronous: false, worker: false, no_open: false, verdict: false, return_url: null, port: 0, host: null }
   const positionals = []
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
@@ -606,8 +653,13 @@ function parseArgs(argv) {
     if (argument === '--async') args.asynchronous = true
     else if (argument === '--tailscale') args.tailscale = true
     else if (argument === '--no-open') args.no_open = true
+    else if (argument === '--verdict') args.verdict = true
     else if (argument === '--worker') args.worker = true
-    else if (argument === '--port' || argument === '--tailscale-port') {
+    else if (argument === '--return-url') {
+      const value = argv[++index]
+      if (!value) throw new Error('--return-url requires a value')
+      args.return_url = validateReturnUrl(value)
+    } else if (argument === '--port' || argument === '--tailscale-port') {
       const value = argv[++index]
       if (!value) throw new Error(`${argument} requires a value`)
       if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) {
@@ -758,6 +810,8 @@ async function runReview(args) {
       port: args.port,
       tls: args.tls_cert ? { cert: readFileSync(args.tls_cert), key: readFileSync(args.tls_key) } : null,
       publicOrigin: sharing?.origin || null,
+      verdict: args.verdict,
+      returnUrl: args.return_url,
     })
     if (sharing) {
       serve = await startTailscaleServe({
@@ -785,6 +839,7 @@ async function runReview(args) {
         version: 2,
         source: sourceIdentity(args.source),
         submitted_at: new Date().toISOString(),
+        ...(args.verdict ? { approved: result.approved, summary: result.summary } : {}),
         comments: result.comments,
       }
       if (output) writeJsonAtomic(output, payload)
@@ -844,6 +899,8 @@ async function launchAsync(args) {
   if (args.tls_cert) childArgs.push('--tls-cert', args.tls_cert, '--tls-key', args.tls_key)
   if (args.tailscale) childArgs.push('--tailscale')
   if (args.tailscale_port) childArgs.push('--tailscale-port', String(args.tailscale_port))
+  if (args.verdict) childArgs.push('--verdict')
+  if (args.return_url) childArgs.push('--return-url', args.return_url)
   const descriptor = openSync(logOutput, 'a')
   const child = spawn(process.execPath, childArgs, {
     detached: true,

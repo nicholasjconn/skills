@@ -36,7 +36,10 @@ node "$SCRIPT" http://localhost:3000/page --async \
 
 Use `--no-open` for automation-only validation and `--port PORT` when the URL
 must retain a specific available port. Bind failures are fatal rather than
-silently selecting another port.
+silently selecting another port. Programmatic callers can also pass `--verdict`
+to prompt for Approve / Request Changes + optional summary on submit (writing
+`approved` and `summary` into `result.json`) and `--return-url URL`
+(`http://`/`https://`) to show a Return link on the completion screen.
 
 For another device, a trusted HTTPS context, or external sign-in returns, read
 [networking](references/networking.md). The server has no authentication; LAN
