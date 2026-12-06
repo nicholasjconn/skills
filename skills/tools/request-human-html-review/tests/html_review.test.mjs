@@ -419,3 +419,25 @@ test('an upload started before submission cannot replace saved feedback afterwar
   assert.equal(await result, 409)
   assert.equal(readFileSync(draft, 'utf8'), originalDraft)
 })
+
+test('verdict mode validates approval and return-url cleanly', async t => {
+  const review = await fileReview(t, {
+    verdict: true, returnUrl: 'http://127.0.0.1:8420/#job=1',
+    overlayScript: 'const endpoint=__ENDPOINT__;const opts=__REVIEW_OPTIONS__;',
+  })
+  const page = await fetch(review.reviewUrl)
+  assert.match(await page.text(), /"verdict":true/)
+  const missing = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), { method: 'POST', body: '{}' })
+  assert.equal(missing.status, 400)
+  const emptyReject = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), {
+    method: 'POST', body: JSON.stringify({ approved: false, summary: '   ' }),
+  })
+  assert.equal(emptyReject.status, 400)
+  const ok = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), {
+    method: 'POST', body: JSON.stringify({ approved: false, summary: 'Tighten hero spacing' }),
+  })
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await review.completion, {
+    action: 'submit', comments: [], approved: false, summary: 'Tighten hero spacing',
+  })
+})

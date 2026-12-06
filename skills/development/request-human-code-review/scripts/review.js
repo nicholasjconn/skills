@@ -33,6 +33,7 @@ const collapsedFolders = new WeakSet();
 let foldersToggledWhileFiltering = null;
 let reviewActionsTrigger = null;
 let reviewActionsHasNativeInvoker = false;
+let returnUrl = null;
 const nativeReviewPopover = typeof fileReviewActions.showPopover === 'function';
 if (nativeReviewPopover) {
   fileReviewActions.setAttribute('popover', 'manual');
@@ -1338,10 +1339,19 @@ async function submitReview(approved) {
     workspace.hidden = true;
     byId('review-expiry').hidden = true;
     byId('review-actions').hidden = true;
-    byId('completion').hidden = false;
-    byId('completion').textContent = approved
-      ? 'Review approved and submitted. You can close this tab.'
-      : 'Changes requested and submitted. You can close this tab.';
+    const completion = byId('completion');
+    completion.hidden = false;
+    completion.textContent = approved
+      ? 'Review approved and submitted.'
+      : 'Changes requested and submitted.';
+    if (returnUrl) {
+      const link = document.createElement('a');
+      link.href = returnUrl;
+      link.textContent = 'Return';
+      completion.append(' ', link);
+    } else {
+      completion.append(' You can close this tab.');
+    }
     if (submitDialog.open) submitDialog.close();
   } catch (error) {
     submitting = false;
@@ -1398,6 +1408,7 @@ function revisionLabel(value) {
 function initialize() {
   const result = JSON.parse(byId('review-snapshot').textContent);
   const progress = JSON.parse(byId('review-state').textContent);
+  returnUrl = progress.return_url || null;
   result.files.forEach((file, index) => { file.reviewed = progress.reviewed[index]; });
   comments = progress.comments;
   updateReviewCommentTotal();
