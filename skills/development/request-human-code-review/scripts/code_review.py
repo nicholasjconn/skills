@@ -951,8 +951,10 @@ def serve_owned(args):
 def validate_return_url(value):
     if value is None:
         return None
-    parts = urlsplit(value)
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in value):
+        raise ValueError("--return-url must be an http:// or https:// URL")
     try:
+        parts = urlsplit(value)
         _ = parts.port
     except ValueError as error:
         raise ValueError("--return-url must be an http:// or https:// URL") from error

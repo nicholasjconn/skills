@@ -457,9 +457,13 @@ class ReviewPage(unittest.TestCase):
 
     def test_result_wait_blocks_until_submit_and_validates_return_url(self):
         (self.repo / "note.txt").write_text("changed\n")
-        for invalid in ("javascript:alert(1)", "http://:80", "https://example.com:70000/"):
+        for invalid in (
+            "javascript:alert(1)", "http://:80", "https://example.com:70000/",
+            "http://[::1/", "http://exa mple.com/",
+        ):
             bad = self.tool("start", "--repo", str(self.repo), "--return-url", invalid)
             self.assertNotEqual(bad.returncode, 0, invalid)
+            self.assertIn("--return-url", bad.stderr, invalid)
         review = self.start("--return-url", "http://127.0.0.1:8420/#job=1")
         page = urllib.request.urlopen(review["url"]).read().decode()
         self.assertIn("http://127.0.0.1:8420/#job=1", page)

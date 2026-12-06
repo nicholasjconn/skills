@@ -433,9 +433,14 @@ test('verdict mode validates approval and return-url cleanly', async t => {
   const html = await (await fetch(review.reviewUrl)).text()
   assert.match(html, /"verdict":true/)
   assert.match(html, /const init=\[\];/)
-  for (const body of ['{}', 'null', JSON.stringify({ approved: false, summary: '   ' })]) {
+  for (const [body, expected] of [
+    ['{}', /Choose whether to approve or request changes/],
+    ['null', /Choose whether to approve or request changes/],
+    [JSON.stringify({ approved: false, summary: '   ' }), /Requesting changes requires/],
+  ]) {
     const res = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), { method: 'POST', body })
     assert.equal(res.status, 400)
+    assert.match(await res.text(), expected)
   }
   const ok = await fetch(new URL(`${review.endpoint}/submit`, review.reviewUrl), {
     method: 'POST', body: JSON.stringify({ approved: false, summary: 'Tighten hero spacing' }),
