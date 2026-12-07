@@ -9,8 +9,10 @@ description: >-
 
 Use `python3 <skill-directory>/scripts/code_review.py start --help` to choose a
 source. Add `--tailscale` for private HTTPS access from another tailnet device,
-and optionally `--return-url URL` (`http://`/`https://`) to show a Return link
-after submission. Image previews are limited to 32 MiB per image and 128 MiB per
+`--read-only` to open a view-only diff without comments, reviewed marks, or
+review submission, and optionally `--return-url URL` (`http://`/`https://`) to
+show a Return link (after submission, or in the header when `--read-only` is
+set). Image previews are limited to 32 MiB per image and 128 MiB per
 review. If `start` reports that the comparison is too large, tell the user the
 numbers and ask how to narrow it.
 

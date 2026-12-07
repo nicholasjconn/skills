@@ -34,6 +34,7 @@ let foldersToggledWhileFiltering = null;
 let reviewActionsTrigger = null;
 let reviewActionsHasNativeInvoker = false;
 let returnUrl = null;
+let readOnly = false;
 const nativeReviewPopover = typeof fileReviewActions.showPopover === 'function';
 if (nativeReviewPopover) {
   fileReviewActions.setAttribute('popover', 'manual');
@@ -226,7 +227,9 @@ function showError(error, node = byId('error')) {
 }
 
 function updateProgress() {
-  byId('progress').textContent = `${views.filter(view => view.file.reviewed).length} / ${views.length} reviewed`;
+  byId('progress').textContent = readOnly
+    ? countLabel(views.length, 'file')
+    : `${views.filter(view => view.file.reviewed).length} / ${views.length} reviewed`;
 }
 
 function countLabel(count, singular) {
@@ -418,14 +421,15 @@ function renderFileList() {
           changeFolderExpansion(folder, children.hidden);
           if (!byId('bulk-options').hidden) updateBulkControls();
         });
-        row.append(label, fileReviewTrigger(label, path, null, folder));
+        if (!readOnly) row.append(label, fileReviewTrigger(label, path, null, folder));
+        else row.append(label);
         folder.append(row, children);
         parent.append(folder);
         directories.set(path, children);
       }
       parent = directories.get(path);
     }
-    view.listItem.append(fileReviewTrigger(view.link, view.file.path, view));
+    if (!readOnly) view.listItem.append(fileReviewTrigger(view.link, view.file.path, view));
     parent.append(view.listItem);
   }
 }
@@ -460,6 +464,7 @@ function selectedForReview() {
 }
 
 function updateBulkControls() {
+  if (readOnly) return;
   const selecting = !byId('bulk-options').hidden;
   const busy = views.some(view => view.savingMark);
   for (const view of views) {
@@ -533,7 +538,7 @@ function collapseFolderDiffs(folder, targets) {
 }
 
 async function saveReviewMarks(targets, reviewed, {scrollTo = null, folder = null} = {}) {
-  if (!targets.every(fileMarkAvailable)) return;
+  if (readOnly || !targets.every(fileMarkAvailable)) return;
   const changed = targets.filter(view => view.file.reviewed !== reviewed);
   if (!changed.length) {
     if (folder) {
@@ -673,24 +678,26 @@ class FileView {
       this.toggle.focus({preventScroll: true});
     });
     this.toggle.addEventListener('click', () => this.setExpanded(this.body.hidden));
-    this.mark.addEventListener('change', () => saveReviewMarks([this], this.mark.checked, {scrollTo: this}));
-    this.diff.addEventListener('pointerdown', event => {
-      const cell = event.target.closest('.diff-cell:not(.blank)');
-      dragging = cell && event.button === 0 ? {view: this, side: cell.dataset.side} : null;
-      if (dragging) this.diff.dataset.selecting = dragging.side;
-      else delete this.diff.dataset.selecting;
-    });
-    this.diff.addEventListener('click', () => requestAnimationFrame(updateSelection));
-    this.addComment.addEventListener('pointerdown', event => {
-      if (selection?.view !== this) return;
-      pressedSelection = selection;
-      event.preventDefault();
-    });
-    this.addComment.addEventListener('click', () => {
-      const target = pressedSelection ?? selection;
-      pressedSelection = null;
-      if (target?.view === this) openEditor(target);
-    });
+    if (!readOnly) {
+      this.mark.addEventListener('change', () => saveReviewMarks([this], this.mark.checked, {scrollTo: this}));
+      this.diff.addEventListener('pointerdown', event => {
+        const cell = event.target.closest('.diff-cell:not(.blank)');
+        dragging = cell && event.button === 0 ? {view: this, side: cell.dataset.side} : null;
+        if (dragging) this.diff.dataset.selecting = dragging.side;
+        else delete this.diff.dataset.selecting;
+      });
+      this.diff.addEventListener('click', () => requestAnimationFrame(updateSelection));
+      this.addComment.addEventListener('pointerdown', event => {
+        if (selection?.view !== this) return;
+        pressedSelection = selection;
+        event.preventDefault();
+      });
+      this.addComment.addEventListener('click', () => {
+        const target = pressedSelection ?? selection;
+        pressedSelection = null;
+        if (target?.view === this) openEditor(target);
+      });
+    }
   }
 
   setExpanded(expanded, show = true) {
@@ -711,6 +718,12 @@ class FileView {
   }
 
   updateMark() {
+    if (readOnly) {
+      this.link.firstChild.textContent = this.file.change;
+      this.link.firstChild.title = changes[this.file.change];
+      this.link.setAttribute('aria-label', `${this.file.path}, ${changes[this.file.change]}`);
+      return;
+    }
     this.mark.checked = this.file.reviewed;
     this.listItem.classList.toggle('is-reviewed', this.file.reviewed);
     this.link.firstChild.textContent = this.file.reviewed ? '✓' : this.file.change;
@@ -1018,6 +1031,7 @@ function selectedCode() {
 }
 
 function updateSelection() {
+  if (readOnly) return;
   const previous = selection?.view;
   const attempt = pressedSelection ?? selectedCode();
   const feedback = attempt?.message ? attempt : null;
@@ -1118,7 +1132,7 @@ function focusEditor() {
 }
 
 function openEditor(target, body = target.body ?? '') {
-  if (savingComment || submitting || target.view?.savingMark || deletingComments.has(target.id)) return;
+  if (readOnly || savingComment || submitting || target.view?.savingMark || deletingComments.has(target.id)) return;
   if (editing) {
     focusEditor();
     return;
@@ -1306,7 +1320,7 @@ function updateSubmitDialog() {
 }
 
 function openSubmitDialog() {
-  if (byId('submit-review').disabled || submitDialog.open) return;
+  if (readOnly || byId('submit-review').disabled || submitDialog.open) return;
   if (fileReviewActionsOpen()) dismissFileReviewActions();
   const reviewedCount = views.filter(view => view.file.reviewed).length;
   const commentSummary = countLabel(comments.length, 'comment');
@@ -1385,12 +1399,16 @@ function showExpiryNotice(expiresAt) {
   setTimeout(() => {
     if (byId('workspace').hidden) return;
     const time = date.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
-    notice.textContent = `Review closes at ${time}. Submit before then to send your comments.`;
+    notice.textContent = readOnly
+      ? `Diff view closes at ${time}.`
+      : `Review closes at ${time}. Submit before then to send your comments.`;
     notice.hidden = false;
   }, Math.max(0, remaining - 15 * 60_000));
   setTimeout(() => {
     if (!byId('workspace').hidden) {
-      notice.textContent = 'This review expired. Saved comments can be recovered.';
+      notice.textContent = readOnly
+        ? 'This diff view expired.'
+        : 'This review expired. Saved comments can be recovered.';
       notice.hidden = false;
     }
   }, Math.max(0, remaining));
@@ -1409,7 +1427,24 @@ function initialize() {
   const result = JSON.parse(byId('review-snapshot').textContent);
   const progress = JSON.parse(byId('review-state').textContent);
   returnUrl = progress.return_url || null;
-  result.files.forEach((file, index) => { file.reviewed = progress.reviewed[index]; });
+  readOnly = Boolean(progress.read_only);
+  document.body.classList.toggle('read-only', readOnly);
+  if (readOnly) {
+    document.title = 'Diff view';
+    const heading = document.querySelector('.review-title h1');
+    if (heading) {
+      heading.textContent = 'Diff view';
+      heading.after(element('span', 'readonly-badge', 'Read-only'));
+    }
+    if (returnUrl) {
+      const link = element('a', 'return-link', '← Return');
+      link.href = returnUrl;
+      byId('review-actions').prepend(link);
+    }
+    byId('bulk-options').hidden = false;
+    byId('bulk-filter').placeholder = 'Filter changed files…';
+  }
+  result.files.forEach((file, index) => { file.reviewed = readOnly ? false : progress.reviewed[index]; });
   comments = progress.comments;
   updateReviewCommentTotal();
   updateGeneralCommentCount();
