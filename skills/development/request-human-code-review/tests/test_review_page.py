@@ -487,6 +487,44 @@ class ReviewPage(unittest.TestCase):
                 waiter.kill()
                 waiter.wait(timeout=5)
 
+    def test_read_only_mode_serves_view_only_diff_and_rejects_mutations(self):
+        (self.repo / "app.py").write_text("\n".join(f"line_{i} = {i}" for i in range(40)) + "\n")
+        self.commit()
+        (self.repo / "app.py").write_text(
+            "line_0 = 999\n" + "\n".join(f"line_{i} = {i}" for i in range(1, 40)) + "\n"
+        )
+        # Mark app.py reviewed in a normal session on the same scope first.
+        normal = self.start()
+        self.post(normal["url"], "reviewed", {"file": "0", "reviewed": True})
+        self.post(normal["url"], "cancel", {})
+
+        review = self.start("--read-only", "--return-url", "http://127.0.0.1:8420/#job=1")
+        files, progress = self.page(review["url"])
+        self.assertIs(progress.get("read_only"), True)
+        self.assertEqual(progress["comments"], [])
+        self.assertEqual(progress["reviewed"], [False])
+        self.assertEqual(progress["return_url"], "http://127.0.0.1:8420/#job=1")
+        self.assertIn("app.py", files)
+        # Expanding hidden context lines still works in read-only mode.
+        self.assertTrue(self.hidden(review["url"], files, "app.py"))
+        for route, body in (
+            ("reviewed", {"file": "0", "reviewed": True}),
+            ("comment", {"scope": "general", "body": "note"}),
+            ("delete", {"id": "abc"}),
+            ("submit", {"approved": True}),
+        ):
+            self.assertIn("read-only", self.post_error(review["url"], route, body))
+        with self.assertRaises(urllib.error.HTTPError) as unknown:
+            self.post(review["url"], "unknown-route", {})
+        with unknown.exception as response:
+            self.assertEqual(response.code, 404)
+        # Cancel stops the server cleanly and records read_only without leaking reviewed marks.
+        self.assertEqual(self.post(review["url"], "cancel", {})["status"], "cancelled")
+        res = json.loads(self.tool("result", review["session"]).stdout)
+        self.assertEqual(res["status"], "cancelled")
+        self.assertIs(res.get("read_only"), True)
+        self.assertEqual([f["reviewed"] for f in res["files"]], [False])
+
 
 if __name__ == "__main__":
     unittest.main()
