@@ -18,8 +18,9 @@ numbers and ask how to narrow it.
 
 Share the returned URL and keep the session ID. For `--read-only` sessions, no
 submission is possible: do not run `code_review.py result --wait` or ask the
-user to submit; share the URL for inspection and stop the session via
-`POST /cancel` (or let it expire) when no longer needed.
+user to submit; share the URL for inspection and either let the session expire
+or stop it with `POST <url>cancel` (sending `Origin: <scheme>://<host>`,
+`Content-Type: application/json`, and body `{}`).
 
 For interactive reviews, end the turn while the user reviews. When they return,
 run `code_review.py result SESSION` (or add `--wait`

@@ -585,7 +585,10 @@ async function saveReviewMarks(targets, reviewed, {scrollTo = null, folder = nul
 
 function clearSelection() {
   pressedSelection = null;
-  dragging = null;
+  if (dragging) {
+    delete dragging.view.diff.dataset.selecting;
+    dragging = null;
+  }
   window.getSelection().removeAllRanges();
   updateSelection();
 }
@@ -1184,6 +1187,12 @@ function endDrag(event) {
 
 document.addEventListener('pointerup', endDrag, true);
 document.addEventListener('pointercancel', endDrag, true);
+window.addEventListener('blur', () => {
+  if (dragging) {
+    delete dragging.view.diff.dataset.selecting;
+    dragging = null;
+  }
+});
 document.addEventListener('selectionchange', updateSelection);
 layoutSelect.addEventListener('change', () => { layoutOverride = layoutSelect.value; updateLayout(); });
 narrow.addEventListener('change', updateLayout);
