@@ -493,6 +493,11 @@ class ReviewPage(unittest.TestCase):
         (self.repo / "app.py").write_text(
             "line_0 = 999\n" + "\n".join(f"line_{i} = {i}" for i in range(1, 40)) + "\n"
         )
+        # Mark app.py reviewed in a normal session on the same scope first.
+        normal = self.start()
+        self.post(normal["url"], "reviewed", {"file": "0", "reviewed": True})
+        self.post(normal["url"], "cancel", {})
+
         review = self.start("--read-only", "--return-url", "http://127.0.0.1:8420/#job=1")
         files, progress = self.page(review["url"])
         self.assertIs(progress.get("read_only"), True)
@@ -509,8 +514,16 @@ class ReviewPage(unittest.TestCase):
             ("submit", {"approved": True}),
         ):
             self.assertIn("read-only", self.post_error(review["url"], route, body))
-        # Cancel still stops the background server cleanly.
+        with self.assertRaises(urllib.error.HTTPError) as unknown:
+            self.post(review["url"], "unknown-route", {})
+        with unknown.exception as response:
+            self.assertEqual(response.code, 404)
+        # Cancel stops the server cleanly and records read_only without leaking reviewed marks.
         self.assertEqual(self.post(review["url"], "cancel", {})["status"], "cancelled")
+        res = json.loads(self.tool("result", review["session"]).stdout)
+        self.assertEqual(res["status"], "cancelled")
+        self.assertIs(res.get("read_only"), True)
+        self.assertEqual([f["reviewed"] for f in res["files"]], [False])
 
 
 if __name__ == "__main__":

@@ -678,14 +678,14 @@ class FileView {
       this.toggle.focus({preventScroll: true});
     });
     this.toggle.addEventListener('click', () => this.setExpanded(this.body.hidden));
+    this.diff.addEventListener('pointerdown', event => {
+      const cell = event.target.closest('.diff-cell:not(.blank)');
+      dragging = cell && event.button === 0 ? {view: this, side: cell.dataset.side} : null;
+      if (dragging) this.diff.dataset.selecting = dragging.side;
+      else delete this.diff.dataset.selecting;
+    });
     if (!readOnly) {
       this.mark.addEventListener('change', () => saveReviewMarks([this], this.mark.checked, {scrollTo: this}));
-      this.diff.addEventListener('pointerdown', event => {
-        const cell = event.target.closest('.diff-cell:not(.blank)');
-        dragging = cell && event.button === 0 ? {view: this, side: cell.dataset.side} : null;
-        if (dragging) this.diff.dataset.selecting = dragging.side;
-        else delete this.diff.dataset.selecting;
-      });
       this.diff.addEventListener('click', () => requestAnimationFrame(updateSelection));
       this.addComment.addEventListener('pointerdown', event => {
         if (selection?.view !== this) return;

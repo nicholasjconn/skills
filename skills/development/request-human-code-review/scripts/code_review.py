@@ -670,7 +670,10 @@ class Review:
             for file in self.files
         ]})
         self.document = parts[0].replace(b"REVIEW_SNAPSHOT", diffs), parts[1]
-        payload = {"session": self.session, "comparison": comparison, "comments": {}}
+        payload = {
+            "session": self.session, "comparison": comparison, "comments": {},
+            **({"read_only": True} if self.read_only else {}),
+        }
         with closing(connect(self.state)) as db, db:
             db.execute("INSERT INTO sessions VALUES (?, 'pending', ?)", (self.session, json.dumps(payload)))
 
@@ -803,7 +806,11 @@ class Review:
         db.execute("UPDATE sessions SET status = ?, payload = ? WHERE id = ?", (status, json.dumps(payload), self.session))
 
     def finish(self, db, status, payload):
-        payload.update(ended_at=stamp(), files=self.file_statuses(db))
+        files = (
+            [{**file.metadata(), **file.line_counts, "reviewed": False} for file in self.files]
+            if self.read_only else self.file_statuses(db)
+        )
+        payload.update(ended_at=stamp(), files=files)
         self.save(db, status, payload)
         return {"status": status}
 
