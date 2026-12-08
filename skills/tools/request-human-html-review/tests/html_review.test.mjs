@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { tmpdir } from 'node:os'
@@ -306,18 +306,12 @@ test('invalid async input leaves a diagnostic log', t => {
   assert.match(readFileSync(logPath(output), 'utf8'), /loopback URL/)
 })
 
-test('async TLS CLI forwards launch options and retains attributable readiness evidence', async t => {
-  const directory = mkdtempSync(join(tmpdir(), 'html-review-test-'))
-  const served = join(directory, 'served')
-  mkdirSync(served)
-  const html = join(served, 'page.html')
-  const output = join(directory, 'feedback.json')
-  const key = join(directory, 'key.pem')
-  const cert = join(directory, 'cert.pem')
-  writeFileSync(html, '<html><body>Secure review</body></html>')
-  let workerPid
+function stopWorkerAfter(t, directory, output) {
   t.after(async () => {
     // Stop the detached worker before deleting files it may still be writing.
+    const log = existsSync(logPath(output)) ? readFileSync(logPath(output), 'utf8') : ''
+    const detached = log.split('\n').find(line => line.includes(' INFO Detached review worker '))
+    const workerPid = detached && JSON.parse(detached.slice(detached.indexOf('{')))?.worker_pid
     if (workerPid) {
       try { process.kill(workerPid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
       const deadline = Date.now() + 3000
@@ -328,6 +322,18 @@ test('async TLS CLI forwards launch options and retains attributable readiness e
     }
     rmSync(directory, { recursive: true, force: true })
   })
+}
+
+test('async TLS CLI forwards launch options and retains attributable readiness evidence', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'html-review-test-'))
+  const served = join(directory, 'served')
+  mkdirSync(served)
+  const html = join(served, 'page.html')
+  const output = join(directory, 'feedback.json')
+  const key = join(directory, 'key.pem')
+  const cert = join(directory, 'cert.pem')
+  writeFileSync(html, '<html><body>Secure review</body></html>')
+  stopWorkerAfter(t, directory, output)
   const certificate = spawnSync('openssl', [
     'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
     '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert,
@@ -344,9 +350,8 @@ test('async TLS CLI forwards launch options and retains attributable readiness e
   const log = readFileSync(logPath(output), 'utf8')
   const detached = log.split('\n').find(line => line.includes(' INFO Detached review worker '))
   const record = detached && JSON.parse(detached.slice(detached.indexOf('{')))
-  workerPid = record?.worker_pid
   assert.equal(launched.status, 0, launched.stderr)
-  assert.ok(workerPid, 'log must identify the detached worker')
+  assert.ok(record?.worker_pid, 'log must identify the detached worker')
   const ready = /Review URL: (https:\/\/\S+)/.exec(launched.stdout)?.[1]
   assert.equal(new URL(ready).port, String(port))
   assert.equal(typeof record.ready_file, 'string', 'worker log must name its retained readiness file')
@@ -457,4 +462,25 @@ test('verdict mode validates approval and return-url cleanly', async t => {
   assert.deepEqual(await bareApprove.completion, {
     action: 'submit', comments: [], approved: true, summary: null,
   })
+})
+
+test('--ready-json writes structured startup URL JSON and validates path collisions', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'html-review-ready-json-'))
+  const page = join(dir, 'page.html')
+  const output = join(dir, 'feedback.json')
+  const readyJson = join(dir, 'ready.json')
+  writeFileSync(page, '<h1>Ready</h1>')
+  stopWorkerAfter(t, dir, output)
+  const launched = spawnSync(process.execPath, [
+    script, page, '--output', output, '--async', '--no-open', '--ready-json', readyJson,
+  ], { encoding: 'utf8', timeout: 15_000 })
+  assert.equal(launched.status, 0, launched.stderr)
+  const payload = JSON.parse(readFileSync(readyJson, 'utf8'))
+  assert.match(payload.url, /^http:\/\/127\.0\.0\.1:\d+\/page\.html$/)
+  const html = await (await fetch(payload.url)).text()
+  const endpoint = /const endpoint\s*=\s*"([^"]+)"/.exec(html)?.[1]
+  assert.ok(endpoint)
+  assert.equal((await fetch(new URL(`${endpoint}/cancel`, payload.url), { method: 'POST', body: '{}' })).status, 200)
+  assert.throws(() => parseArgs([page, '--ready-json', readyJson]), /--ready-json must not already exist/)
+  assert.throws(() => parseArgs([page, '--output', join(dir, 'new.json'), '--ready-json', join(dir, 'new.log')]), /companion paths/)
 })

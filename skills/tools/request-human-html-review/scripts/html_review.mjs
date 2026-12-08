@@ -626,6 +626,7 @@ Collect element- or text-linked comments in the default browser.
 
 Options:
   --output PATH             Write submitted feedback JSON to PATH
+  --ready-json PATH         Write ready status JSON ({ url }) to PATH once listening
   --async                   Return after opening; requires --output
   --restore-comments PATH   Restore comments from submitted or draft JSON
   --no-open                 Start the server without opening a browser
@@ -672,7 +673,7 @@ function parseArgs(argv) {
       const value = argv[++index]
       if (!value) throw new Error('--host requires a value')
       args.host = validateReviewHost(value)
-    } else if (['--output', '--restore-comments', '--ready-file', '--tls-cert', '--tls-key'].includes(argument)) {
+    } else if (['--output', '--ready-json', '--restore-comments', '--ready-file', '--tls-cert', '--tls-key'].includes(argument)) {
       const value = argv[++index]
       if (!value) throw new Error(`${argument} requires a value`)
       args[argument.slice(2).replaceAll('-', '_')] = resolve(value)
@@ -683,6 +684,10 @@ function parseArgs(argv) {
   args.source = parseSource(positionals[0])
   if (args.asynchronous && !args.output) throw new Error('--async requires --output')
   if (args.output && existsSync(args.output)) throw new Error('--output must not already exist')
+  if (args.ready_json && existsSync(args.ready_json)) throw new Error('--ready-json must not already exist')
+  if (args.ready_json && args.output && [args.output, draftPath(args.output), logPath(args.output)].includes(args.ready_json)) {
+    throw new Error('--ready-json must differ from --output and its companion paths')
+  }
   if (args.restore_comments && !existsSync(args.restore_comments)) throw new Error('--restore-comments must be an existing review JSON file')
   if (Boolean(args.tls_cert) !== Boolean(args.tls_key)) throw new Error('--tls-cert and --tls-key must be given together')
   if (args.tailscale && (args.host || args.tls_cert)) throw new Error('--tailscale cannot be combined with --host or direct TLS options')
@@ -828,6 +833,10 @@ async function runReview(args) {
       if (!args.worker) process.stdout.write(`Review URL: ${server.reviewUrl}\n`)
     }
     else await openBrowser(server.reviewUrl, log)
+    if (args.ready_json) {
+      mkdirSync(dirname(args.ready_json), { recursive: true })
+      writeJsonAtomic(args.ready_json, { url: server.reviewUrl })
+    }
     if (args.ready_file) writeFileSync(args.ready_file, `${server.reviewUrl}\n`)
     const result = await Promise.race([
       server.completion,
@@ -917,6 +926,7 @@ async function launchAsync(args) {
   if (args.tailscale_port) childArgs.push('--tailscale-port', String(args.tailscale_port))
   if (args.verdict) childArgs.push('--verdict')
   if (args.return_url) childArgs.push('--return-url', args.return_url)
+  if (args.ready_json) childArgs.push('--ready-json', args.ready_json)
   const descriptor = openSync(logOutput, 'a')
   const child = spawn(process.execPath, childArgs, {
     detached: true,

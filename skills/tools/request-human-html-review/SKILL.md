@@ -38,8 +38,10 @@ Use `--no-open` for automation-only validation and `--port PORT` when the URL
 must retain a specific available port. Bind failures are fatal rather than
 silently selecting another port. Programmatic callers can also pass `--verdict`
 to prompt for Approve / Request Changes + optional summary on submit (writing
-`approved` and `summary` into `result.json`) and `--return-url URL`
-(`http://`/`https://`) to show a Return link on the completion screen.
+`approved` and `summary` into `result.json`), `--return-url URL`
+(`http://`/`https://`) to show a Return link on the completion screen, and
+`--ready-json PATH` to atomically write `{"url": ...}` once the server is
+listening.
 
 For another device, a trusted HTTPS context, or external sign-in returns, read
 [networking](references/networking.md). The server has no authentication; LAN
