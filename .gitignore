@@ -1,0 +1,49 @@
+# >>> agent-layer
+# Template hash: db40aa7ae94f036d67b1ec9771fa3118ed1714215b24793c060b88147a72c18d
+# Managed by Agent Layer. To customize, edit .agent-layer/gitignore.block
+# and re-run `al sync` to apply changes.
+
+# Optional: keep uncommented to ignore .agent-layer/ config.
+/.agent-layer/
+# Keep working and cache ignored even when .agent-layer/ is tracked (no trailing
+# slash so symlinks in linked Git worktrees are ignored as well as directories).
+/.agent-layer/working
+/.agent-layer/cache
+# Optional: uncomment to ignore docs/agent-layer/ project memory.
+# Edit .agent-layer/gitignore.block (not .gitignore) to change this entry.
+/docs/agent-layer/
+
+# Agent Layer-generated instruction shims
+/AGENTS.md
+/.github/copilot-instructions.md
+
+# Agent Layer-generated client configs + artifacts
+# These may contain resolved secrets from .agent-layer/.env — keep gitignored.
+/.agent/
+/.agents/
+/.mcp.json
+/.mcp.json.tmp-*
+/.codex/
+/.copilot/
+/.gemini/
+/.grok/
+/.grok-config/
+/.muse/hooks.json
+/.muse/agent-layer-policy.json
+/.muse-config/
+/.muse-data/
+
+# Antigravity workspace marker (auto-created by agy; symlinks store per-user paths)
+/.antigravitycli/
+
+# Antigravity repo-local data dir (al sync regenerates managed files)
+/.agy/
+/.claude/
+/.claude-config/
+/.vscode/mcp.json
+# Optional: keep uncommented to ignore VS Code settings.
+/.vscode/settings.json
+
+# Grove local state
+/grove/
+# <<< agent-layer
