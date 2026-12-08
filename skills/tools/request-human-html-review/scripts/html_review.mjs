@@ -30,6 +30,7 @@ import { prepareTailscaleServe, startTailscaleServe } from './tailscale_serve.mj
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 const REVIEW_SAFETY_TIMEOUT_MS = 12 * 60 * 60 * 1000
 const FORCE_CLOSE_GRACE_MS = 250
+const TAILSCALE_SUBMIT_DRAIN_MS = 1500
 const MIME_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.gif', 'image/gif'],
@@ -497,8 +498,9 @@ export async function createReviewServer({
           finish(action)
           log('info', 'Review cancelled')
         }
-        response.writeHead(200, { 'content-type': 'application/json' })
-        response.end('{"ok":true}')
+        const okBody = '{"ok":true}'
+        response.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(okBody) })
+        response.end(okBody)
       } catch (error) {
         log('error', 'Rejected review request', { action, error: error.message })
         sendText(response, error.statusCode || 400, error.message)
@@ -796,6 +798,7 @@ async function runReview(args) {
   let server
   let serve
   let outcome = 1
+  let drainServeBeforeClose = false
   try {
     const initialComments = loadRestoredComments(args.restore_comments, args.source)
     if (initialComments.length) log('info', 'Restored comments', { path: args.restore_comments, comments: initialComments.length })
@@ -830,6 +833,7 @@ async function runReview(args) {
       server.completion,
       ...(serve ? [serve.failed.then(error => { throw error })] : []),
     ])
+    drainServeBeforeClose = Boolean(serve && (result.action === 'submit' || result.action === 'cancel'))
     if (result.action !== 'submit') {
       log('info', 'Review completed without submission', { action: result.action })
       process.stderr.write('Review cancelled.\n')
@@ -852,6 +856,18 @@ async function runReview(args) {
     process.stderr.write(`${error.message}\n`)
     outcome = 1
   } finally {
+    if (drainServeBeforeClose) {
+      // Let Tailscale Serve finish delivering the 200 OK response across the tailnet before closing the proxy.
+      let drainTimer
+      try {
+        await Promise.race([
+          new Promise(resolveDrain => { drainTimer = setTimeout(resolveDrain, TAILSCALE_SUBMIT_DRAIN_MS) }),
+          serve.failed,
+        ])
+      } finally {
+        clearTimeout(drainTimer)
+      }
+    }
     // Stop forwarding before releasing its backend port; attempt both cleanups
     // even if one fails.
     const failures = []

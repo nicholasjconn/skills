@@ -66,6 +66,16 @@ test('private review accepts only its exact configured Host and HTTPS Origin', a
   assert.deepEqual(await server.completion, { action: 'submit', comments })
 })
 
+test('submit returns a fixed-length 200 JSON response', async t => {
+  const { directory, html } = fixture()
+  const server = await review(t, parseSource(html), directory)
+  const response = await raw(server.localPort, `${server.endpoint}/submit`, [['Host', authority], ['Origin', origin]], '{}', 'POST')
+  assert.equal(status(response), 200)
+  assert.match(response, /content-length:\s*11/i)
+  assert.equal(response.split('\r\n\r\n')[1], '{"ok":true}')
+  assert.deepEqual(await server.completion, { action: 'submit', comments: [] })
+})
+
 test('private loopback proxy preserves API requests and WebSocket upgrades without trusting forwarding identity', async t => {
   const { directory } = fixture()
   const upstream = createServer((request, response) => {
