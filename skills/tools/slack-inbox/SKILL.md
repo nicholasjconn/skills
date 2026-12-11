@@ -45,18 +45,19 @@ Always check: #team-eng, #incidents
 `Workspace` records the Slack workspace the note tracks; if the connected
 workspace differs, stop and ask the user. `Always check` is optional: channels
 the user wants covered even without a mention; list a channel whose name
-identifies an outside party by its channel ID instead. Each item is a conversation
-name, the held message's permalink and date, and a generic topic of a few
-words. Coworker names in conversation names are fine; if a conversation name
-identifies a customer, patient, or other outside party, use a generic label
-such as `Slack Connect DM`. Never store message text, details about people or
-organizations discussed, health or financial details, or credentials.
+identifies an outside party by its channel ID instead. Each item is a
+conversation name, the held message's permalink and date, and a generic topic
+of a few words. Coworker names in conversation names are fine; if a
+conversation name identifies or might identify a customer, patient, or other
+outside party, use a generic label such as `Slack Connect DM`. Never store
+message text, details about people or organizations discussed, health or
+financial details, or credentials.
 
 ## Held items
 
-An item's new activity is replies in its thread or, for an unthreaded message
-in a DM or group DM, later messages in that conversation, newer than both the held message and
-`Last check`.
+An item's new activity is replies in its thread and, for a message in a DM or
+group DM, later messages in that conversation, newer than both the held message
+and `Last check`.
 
 When the user asks what they are holding, read the note and report each item
 with its age and new activity. When the user adds, moves, or resolves an item,
@@ -66,21 +67,22 @@ this changes `Last check`.
 
 ## Catch-up
 
-1. Read the note. Use a window the user gives. Otherwise start at
-   `Last check`; if it is missing or more than a week old, ask the user how far
-   back to look and tell them anything before that start will count as
-   checked.
-2. Record the current time, to the second, as this check's start.
+1. Read the note. Start at a time the user gives, otherwise at `Last check`.
+   If `Last check` is missing or more than a week old, ask the user to choose or
+   confirm the start and tell them anything before it will count as checked.
+2. Record five minutes before the current time, to the second, as this check's
+   start; the overlap covers Slack's search indexing delay.
 3. Search the window for messages in the user's DMs and group DMs, messages
-   that mention the user's Slack ID, and `Always check` channels. Slack's
-   `after:` excludes the named day and may use a different timezone, so search
-   after three days before the window start, then drop messages outside the
-   window. Page through results.
+   that mention the user's Slack ID, and `Always check` channels. Bound each
+   search with the tool's Unix-timestamp `after` parameter, not the `after:`
+   date filter, which excludes the named day. Sort by timestamp and page to the
+   end. A capped result set or an `Always check` channel that cannot be found
+   means that search did not finish.
 4. Check each held item for new activity.
 5. Update the note before presenting: re-read it and set `Last check` to the
    start time from step 2 only if every search and held-item read finished, the
    scope was full, and the window ran to now from no later than `Last check`
-   or, if step 1 asked, the start the user chose.
+   or the start confirmed in step 1. Never move `Last check` backward.
 6. Present new messages grouped by conversation, summarizing busy channels
    rather than listing every message. Then list every held item with its age,
    noting any new activity. Report any search or read that failed, and state
