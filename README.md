@@ -27,6 +27,9 @@ gh skill install nicholasjconn/skills tools/request-human-html-review
 - [`request-human-html-review`](skills/tools/request-human-html-review/)
   requests element- and text-linked human feedback on local HTML through an
   interactive browser overlay.
+- [`slack-inbox`](skills/tools/slack-inbox/): Catches the user up on Slack
+  (Claude only) and keeps a small gitignored note of the last check and held
+  threads.
 
 ## Instructions
 
