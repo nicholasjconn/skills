@@ -24,6 +24,9 @@ gh skill install nicholasjconn/skills tools/request-human-html-review
 
 ## Tools
 
+- [`request-human-auth`](skills/tools/request-human-auth/): Routes
+  interactive CLI and MCP authentication to the user's Agent Access app so
+  they can approve and finish sign-in from their Mac, iPhone, or iPad.
 - [`request-human-html-review`](skills/tools/request-human-html-review/)
   requests element- and text-linked human feedback on local HTML through an
   interactive browser overlay.
