@@ -1547,12 +1547,13 @@ function createHtmlReview(options) {
   });
 
   // Hosts own persistence and completion; the engine never navigates the page.
-  const flush = async () => {
+  const flushDraft = async requirePersistence => {
     rememberOpenDraft();
     try { await saveDraft(); }
     catch (error) {
       status.textContent = `Draft was not saved: ${error.message}`;
-      throw error;
+      if (requirePersistence !== false) throw error;
+      return status.textContent;
     }
     if (/^(Could not save review draft:|Draft was not saved:)/.test(status.textContent)) status.textContent = '';
   };
@@ -1573,9 +1574,9 @@ function createHtmlReview(options) {
   };
   const api = {
     getComments: () => structuredClone(recoverableComments()),
-    flush,
-    async suspend() {
-      await flush();
+    flush: () => flushDraft(true),
+    async suspend({ requirePersistence = true } = {}) {
+      await flushDraft(requirePersistence);
       hideReview();
     },
     resume() {
@@ -1629,11 +1630,10 @@ function createHtmlReview(options) {
     overlayLayer.inert = true;
     let saveWarning = '';
     try {
-      try { await flush(); }
-      catch {
-        if (action !== 'submit' || options.submitRequiresPersistence !== false) return;
-        saveWarning = status.textContent;
-      }
+      try {
+        if (action === 'submit') saveWarning = await flushDraft(options.submitRequiresPersistence);
+        else await flushDraft(options.closeRequiresPersistence);
+      } catch { return; }
       const completionBody = document.body;
       active = false;
       await options.onFinish(action, api);
@@ -1678,7 +1678,7 @@ function createHtmlReview(options) {
     const button = document.createElement('button');
     button.textContent = action.label;
     button.addEventListener('click', async () => {
-      try { await flush(); }
+      try { await flushDraft(action.requiresPersistence); }
       catch { return; }
       try { await action.run(api); }
       catch (error) { status.textContent = error.message; }

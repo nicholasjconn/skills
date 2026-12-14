@@ -75,5 +75,63 @@ async (page) => {
   if (await page.getByRole('status').filter({hasText: 'Disk full'}).isVisible()) {
     throw new Error('Successful resumed save retained a warning');
   }
-  return 'PASS: save retry, retained feedback, callback errors, and completion warning across modal close and resume';
+
+  // A host can open History to free storage even while ordinary actions are blocked.
+  for (const allowClose of [false, true]) {
+    await page.goto('about:blank');
+    await page.setContent('<p>Review fixture</p>');
+    await page.addScriptTag({path: 'skills/tools/request-human-html-review/scripts/review_geometry.js'});
+    await page.addScriptTag({path: 'skills/tools/request-human-html-review/scripts/review_overlay.js'});
+    await page.evaluate(allowClose => {
+      window.calls = [];
+      window.failure = 'Storage full';
+      window.api = createHtmlReview({
+        ...(allowClose ? {closeRequiresPersistence: false} : {}),
+        saveDraft: patch => {
+          if (window.failure) throw new Error(window.failure);
+          window.saved = patch;
+        },
+        actions: [
+          {label: 'Archive', run: () => window.calls.push('archive')},
+          {label: 'History', requiresPersistence: false, run: () => window.calls.push('history')},
+        ],
+        onFinish: action => window.calls.push(action),
+      });
+      window.api.addComment({id: 'pending', comment: 'Recover me'});
+    }, allowClose);
+    const button = name => page.getByRole('button', {name, exact: true});
+    const warning = text => page.getByRole('status').filter({hasText: text}).waitFor();
+    await button('Archive').click();
+    await warning('Storage full');
+    await page.evaluate(() => { window.failure = 'Still full'; });
+    await button('History').click();
+    await warning('Still full');
+    await page.evaluate(async () => {
+      if (window.calls.join() !== 'history') throw new Error('Only History should run after a failed save');
+      const error = await window.api.suspend().then(() => null, e => e.message);
+      if (error !== 'Still full') throw new Error('Default suspend bypassed persistence');
+    });
+    await button('History').waitFor({state: 'visible'});
+    await page.evaluate(() => window.api.suspend({requirePersistence: false}));
+    await button('History').waitFor({state: 'hidden'});
+    await page.evaluate(() => window.api.resume());
+    await button('Send review comments').click();
+    await warning('Still full');
+    await page.evaluate(() => { window.failure = 'Cannot save on close'; });
+    await button('Cancel review').click();
+    if (allowClose) {
+      await button('History').waitFor({state: 'hidden'});
+      await page.evaluate(() => window.api.resume());
+    } else {
+      await warning('Cannot save on close');
+    }
+    await page.evaluate(async allowClose => {
+      if (window.calls.join() !== (allowClose ? 'history,cancel' : 'history')) throw new Error('Unexpected callbacks: ' + window.calls);
+      window.failure = null;
+      await window.api.flush();
+      if (window.saved.comments[0].comment !== 'Recover me') throw new Error('Recovery lost pending feedback');
+    }, allowClose);
+  }
+
+  return 'PASS: recovery actions, close, suspend, save retry, retained feedback, callback errors, and completion warning across modal close and resume';
 }

@@ -39,8 +39,18 @@ Optional options:
   including after a modal closes, is removed, or is replaced. Review controls
   stay hidden until `resume()`. A host that replaces or navigates the page must
   show its own warning.
-- `actions`: `{ label, run(api) }` toolbar actions. The engine flushes before
-  invoking an action and displays errors.
+- `closeRequiresPersistence`: default true. Set to false to allow the
+  `cancel` callback to close the toolbar after a failed save. Only use this
+  when the host keeps the review mounted and can call `resume()`.
+- `actions`: `{ label, run(api), requiresPersistence }` toolbar actions.
+  The engine attempts to save before each action. Set `requiresPersistence`
+  to false on individual recovery actions, such as clearing storage space,
+  to let them run even when saving fails. Other actions still require a save.
+
+If close or suspension can hide the toolbar after a failed save, show the
+warning outside the toolbar from your `saveDraft` adapter. Keep the page open
+and retry with `api.flush()` after fixing storage. Pending changes remain in
+memory only and can be lost on navigation or reload.
 
 Comment records include `page_url` (the top page's path, query, and fragment)
 and `page_title`. Pins and text highlights appear only at the matching URL,
@@ -59,8 +69,9 @@ The returned API provides:
 - `getComments()`: a detached snapshot, including nonempty text in the current
   editor.
 - `flush()`: persist pending comments, including unfinished text.
-- `suspend()`: flush, hide the tool and pins, and exit selection mode without
-  discarding the editor. Rejects if persistence fails.
+- `suspend({ requirePersistence = true } = {})`: flush, hide the tool and
+  pins, and exit selection mode without discarding the editor. A failed save
+  rejects and keeps the tool visible unless `requirePersistence` is false.
 - `resume()`: show the existing tool and editor and allow another completion;
   does not create a second instance. Call after `onFinish` has returned, not
   while completion is in progress.
