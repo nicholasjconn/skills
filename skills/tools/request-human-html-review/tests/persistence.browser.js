@@ -46,6 +46,7 @@ async (page) => {
     window.failSave = true;
     window.api = createHtmlReview({
       submitRequiresPersistence: false,
+      flushOnPageHide: () => { window.uploaded = true; },
       saveDraft: () => { if (window.failSave) throw new Error('Disk full'); },
       onFinish: () => {},
     });
@@ -58,7 +59,11 @@ async (page) => {
   await page.getByRole('button', {name: 'Send review comments', exact: true}).click();
   await page.locator('.sr-send').waitFor({state: 'hidden'});
   await page.getByRole('status').filter({hasText: 'Disk full'}).waitFor({state: 'visible'});
-  await page.evaluate(() => document.querySelector('#host').close());
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    if (window.uploaded) throw new Error('Page hide revived a submitted draft');
+    document.querySelector('#host').close();
+  });
   // Allow the modal observer and its scheduled placement update to run.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.getByRole('status').filter({hasText: 'Disk full'}).waitFor({state: 'visible'});
@@ -88,12 +93,17 @@ async (page) => {
       window.api = createHtmlReview({
         ...(allowClose ? {closeRequiresPersistence: false} : {}),
         saveDraft: patch => {
+          if (window.failure === undefined) return Promise.reject();
           if (window.failure) throw new Error(window.failure);
           window.saved = patch;
         },
+        flushOnPageHide: patch => { window.lastChance = patch; },
         actions: [
           {label: 'Archive', run: () => window.calls.push('archive')},
-          {label: 'History', requiresPersistence: false, run: () => window.calls.push('history')},
+          {label: 'History', requiresPersistence: false, run: () => {
+            if (window.failHistory) throw new Error('History unavailable');
+            window.calls.push('history');
+          }},
         ],
         onFinish: action => window.calls.push(action),
       });
@@ -103,27 +113,36 @@ async (page) => {
     const warning = text => page.getByRole('status').filter({hasText: text}).waitFor();
     await button('Archive').click();
     await warning('Storage full');
-    await page.evaluate(() => { window.failure = 'Still full'; });
+    await page.evaluate(() => { window.failure = undefined; window.failHistory = true; });
+    await button('History').click();
+    await warning('History unavailable');
+    await warning('Draft was not saved');
+    await page.evaluate(() => { window.failure = 'Still full'; window.failHistory = false; });
     await button('History').click();
     await warning('Still full');
     await page.evaluate(async () => {
       if (window.calls.join() !== 'history') throw new Error('Only History should run after a failed save');
-      const error = await window.api.suspend().then(() => null, e => e.message);
+      const error = await window.api.suspend(null).then(() => null, e => e.message);
       if (error !== 'Still full') throw new Error('Default suspend bypassed persistence');
     });
     await button('History').waitFor({state: 'visible'});
     await page.evaluate(() => window.api.suspend({requirePersistence: false}));
     await button('History').waitFor({state: 'hidden'});
     await page.evaluate(() => window.api.resume());
-    await button('Send review comments').click();
     await warning('Still full');
+    await page.evaluate(() => { window.failure = 'Cannot save on submit'; });
+    await button('Send review comments').click();
+    await warning('Cannot save on submit');
     await page.evaluate(() => { window.failure = 'Cannot save on close'; });
     await button('Cancel review').click();
+    await warning('Cannot save on close');
     if (allowClose) {
       await button('History').waitFor({state: 'hidden'});
-      await page.evaluate(() => window.api.resume());
-    } else {
-      await warning('Cannot save on close');
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('pagehide'));
+        if (window.lastChance?.comments[0]?.comment !== 'Recover me') throw new Error('Page hide lost a closed draft');
+        window.api.resume();
+      });
     }
     await page.evaluate(async allowClose => {
       if (window.calls.join() !== (allowClose ? 'history,cancel' : 'history')) throw new Error('Unexpected callbacks: ' + window.calls);
