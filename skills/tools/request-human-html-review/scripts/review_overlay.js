@@ -94,7 +94,7 @@ function createHtmlReview(options) {
   if (!options || typeof options.saveDraft !== "function" || typeof options.onFinish !== "function") throw new Error("HTML Review needs saveDraft and onFinish adapters");
   let active = true;
   let finishing = false;
-  let completed = false;
+  let completedAction = null;
   // Page targeting styles stay separate from the isolated review controls.
   // Keep it in the document; all review chrome styles live in the shadow root.
   // Document styles cannot cross a shadow boundary, so the rule is copied into
@@ -930,11 +930,12 @@ function createHtmlReview(options) {
     });
     return draftSavePromise;
   };
+  const saveErrorMessage = error => error?.message || String(error ?? 'Unknown storage error');
   const queueDraftSave = () => {
     if (!active) return;
     if (draftSaveTimer) clearTimeout(draftSaveTimer);
     draftSaveTimer = setTimeout(() => saveDraft().catch(error => {
-      status.textContent = `Could not save review draft: ${error.message}`;
+      status.textContent = `Could not save review draft: ${saveErrorMessage(error)}`;
     }), 200);
   };
 
@@ -1547,14 +1548,16 @@ function createHtmlReview(options) {
   });
 
   // Hosts own persistence and completion; the engine never navigates the page.
-  const flush = async () => {
+  const flushDraft = async requirePersistence => {
     rememberOpenDraft();
     try { await saveDraft(); }
     catch (error) {
-      status.textContent = `Draft was not saved: ${error.message}`;
-      throw error;
+      status.textContent = `Draft was not saved: ${saveErrorMessage(error)}`;
+      if (requirePersistence !== false) throw error;
+      return status.textContent;
     }
     if (/^(Could not save review draft:|Draft was not saved:)/.test(status.textContent)) status.textContent = '';
+    return '';
   };
   const hideReview = (saveWarning = '') => {
     setMode('interact');
@@ -1573,14 +1576,16 @@ function createHtmlReview(options) {
   };
   const api = {
     getComments: () => structuredClone(recoverableComments()),
-    flush,
-    async suspend() {
-      await flush();
+    async flush() { await flushDraft(true); },
+    async suspend(settings) {
+      const warning = await flushDraft(settings?.requirePersistence);
       hideReview();
+      // Suspension hides the entire overlay. Restore the warning on resume.
+      status.textContent = warning;
     },
     resume() {
       if (finishing) throw new Error('Review completion is in progress');
-      completed = false;
+      completedAction = null;
       overlayLayer.classList.remove('sr-completed');
       overlayLayer.inert = false;
       active = true;
@@ -1605,7 +1610,7 @@ function createHtmlReview(options) {
       updateCount();
     },
     addComment(item) {
-      if (finishing || completed) throw new Error('Resume the review before adding comments');
+      if (finishing || completedAction) throw new Error('Resume the review before adding comments');
       if (!item?.id || !item.comment?.trim()) throw new Error('A comment needs an ID and text');
       if (comments.some(existing => existing.id === item.id)) throw new Error('Comment ID already exists');
       const copy = structuredClone(item);
@@ -1617,7 +1622,7 @@ function createHtmlReview(options) {
     },
   };
   const finish = async (action) => {
-    if (finishing || completed) return;
+    if (finishing || completedAction) return;
     if (options.requireSavedComment !== false && action === 'submit' && popup) {
       popup.querySelector('.sr-error').textContent = 'Save or close this comment before sending.';
       popup.querySelector('textarea').focus();
@@ -1629,16 +1634,14 @@ function createHtmlReview(options) {
     overlayLayer.inert = true;
     let saveWarning = '';
     try {
-      try { await flush(); }
-      catch {
-        if (action !== 'submit' || options.submitRequiresPersistence !== false) return;
-        saveWarning = status.textContent;
-      }
+      try {
+        saveWarning = await flushDraft(action === 'submit' ? options.submitRequiresPersistence : options.closeRequiresPersistence);
+      } catch { return; }
       const completionBody = document.body;
       active = false;
       await options.onFinish(action, api);
       if (document.body !== completionBody || (!pendingComments.size && !pendingDeletedIds.size)) saveWarning = '';
-      completed = true;
+      completedAction = action;
       hideReview(saveWarning);
     } catch (error) {
       active = true;
@@ -1647,19 +1650,20 @@ function createHtmlReview(options) {
     }
     finally {
       finishing = false;
-      overlayLayer.inert = completed && !saveWarning;
+      overlayLayer.inert = !!completedAction && !saveWarning;
     }
   };
   window.addEventListener('pagehide', () => {
-    if (completed) return;
+    // A recoverable close can leave pending edits. Never resurrect a submitted draft.
+    if (completedAction === 'submit') return;
     if (draftSaveTimer) clearTimeout(draftSaveTimer);
-    rememberOpenDraft();
+    if (!completedAction) rememberOpenDraft();
     if (!pendingComments.size && !pendingDeletedIds.size) return;
     const payload = { comments: [...pendingComments.values()], deleted_ids: [...pendingDeletedIds] };
     try {
       const result = (options.flushOnPageHide || options.saveDraft)(payload);
-      Promise.resolve(result).catch(error => { status.textContent = `Could not save review draft: ${error.message}`; });
-    } catch (error) { status.textContent = `Could not save review draft: ${error.message}`; }
+      Promise.resolve(result).catch(error => { status.textContent = `Could not save review draft: ${saveErrorMessage(error)}`; });
+    } catch (error) { status.textContent = `Could not save review draft: ${saveErrorMessage(error)}`; }
   });
   const send = root.querySelector('.sr-send');
   if (options.submitLabel) {
@@ -1678,10 +1682,14 @@ function createHtmlReview(options) {
     const button = document.createElement('button');
     button.textContent = action.label;
     button.addEventListener('click', async () => {
-      try { await flush(); }
+      let warning;
+      try { warning = await flushDraft(action.requiresPersistence); }
       catch { return; }
       try { await action.run(api); }
-      catch (error) { status.textContent = error.message; }
+      catch (error) {
+        const message = error?.message || String(error);
+        status.textContent = warning && status.textContent === warning ? `${warning}. ${message}` : message;
+      }
     });
     root.insertBefore(button, send);
   }
