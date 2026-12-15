@@ -15,7 +15,7 @@ gh skill install nicholasjconn/skills tools/request-human-html-review
 - [`request-human-code-review`](skills/development/request-human-code-review/)
   requests a human review of a Git diff or standalone patch in a browser with
   file review tracking and text comments.
-- [`pr-retrospective`](skills/development/pr-retrospective/): Scores merged GitHub PRs and posts structured retrospective comments.
+- [`pr-retrospective`](skills/development/pr-retrospective/): Scores a merged GitHub PR across seven engineering dimensions.
 
 ## Steward
 
