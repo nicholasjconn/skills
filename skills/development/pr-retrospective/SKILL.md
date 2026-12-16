@@ -5,6 +5,8 @@ description: >-
   value, correctness, risk control, reversibility, code health/debt, verification,
   and strategy. Do not use for normal code review, CI repair, or shipping an
   active PR.
+metadata:
+  rubric_version: "1"
 ---
 
 # pr-retrospective
