@@ -15,6 +15,9 @@ tree; linked HTML files need separate reviews. App reviews proxy the chosen
 origin, including APIs and WebSockets, and can span its pages. Section links
 can hide comment markers without deleting saved comments.
 
+For UI reviews, render the UI as HTML so the human can comment on individual
+elements. Screenshots may supplement the rendered UI.
+
 Comments support nested same-origin frames, including open shadow roots.
 Cross-origin, opaque-origin, and closed-shadow-root frames cannot be annotated.
 Frames with rotated, skewed, or 3D-transformed ancestry are unsupported. Warn
