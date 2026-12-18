@@ -4,7 +4,7 @@
 - **Objective-first decisions:** Balance implementation speed, complexity, risk, code size, and scope rather than optimizing any one of them. If the objective to prioritize is unclear, ask the user to clarify it.
 - **No over-engineering:** Do not add files, abstractions, flexibility, or improvements that the current objective and real workload do not require. Surface the complexity cost of speculative assumptions before building them; complexity is justified only when necessary to achieve the objective correctly.
 - **Revisit costly decisions:** When a prior design choice or small feature begins generating disproportionate complexity, fragility, or workarounds, stop and explicitly revisit that decision—including dropping or redesigning it—rather than building deeper around it.
-- **Follow best practices:** Use current, established practices and standard solutions instead of custom approaches. Escalate when constraints require a deviation.
+- **Follow best practices:** Use current, established practices, repository patterns, and existing utilities instead of custom or duplicate approaches. Escalate when constraints require a deviation.
 - **Root-cause fixes:** Fix root causes rather than surface symptoms, and evolve awkward existing types or boundaries at the source instead of building local workarounds.
 - **Single source of truth:** Derive state from its canonical source instead of maintaining copies.
 - **Prefer explicit failure to false success:** Use normal error paths rather than guessing, silently falling back, or continuing with invalid state. Make failures actionable and traceable through errors and logs.
