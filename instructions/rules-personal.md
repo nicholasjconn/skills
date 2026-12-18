@@ -3,8 +3,9 @@
 - Share file content with the user through private Tailscale HTTPS links,
   including images, previews, and repository files referenced in chat. Verify
   each link opens the intended content before sending it.
-- Include Playwright screenshots when presenting UI changes for review—before
-  and after for existing views, and desktop and mobile when responsive.
+- Present UI changes and visual/image reviews as a local HTML page through HTML
+  review. Capture screenshots—before and after for existing views, rendered
+  views for new UI, and desktop and mobile when responsive.
 - Keep test code substantially smaller than the runtime code it validates,
   counting fixtures, fakes, and helpers.
 - Ignore unrelated working-tree changes. Stop if concurrent changes overlap
