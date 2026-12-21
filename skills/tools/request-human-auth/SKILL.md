@@ -39,7 +39,7 @@ agent-access request --json \
   in private task state that survives interruptions. There is no `list`
   command. Use that exact ID in place of `REQUEST_ID` below.
 - Scope the command with the tool's own profile, host or server flags.
-  Pass plain arguments only. No shell expressions, wrappers or environment
+  Pass plain arguments only. No shell expressions, shell wrappers or environment
   assignments after `--`. If the tool has no native login command, report
   that limitation. Check `agent-access <command> --help` for unfamiliar flags.
 - Include the actual `--harness` and `--model` together when known, plus
@@ -58,14 +58,15 @@ If the tool yields a running session, wait for that session. If the shell
 has a shorter hard limit, set `--timeout` below that limit and repeat the
 wait automatically. Never leave the request waiting for a new chat message.
 
-Read JSON `state` even on exit code 0. A wait timeout ends only that call.
+Read the full JSON, including `state` and any `deny_reason`, even on exit
+code 0. A wait timeout ends only that call.
 
 | State | Action |
 | --- | --- |
 | `pending`, `in-progress` | Repeat the wait with the same ID. Never submit a duplicate. |
 | `snoozed` | Sleep or schedule an automatic wake at `resume_at` (UTC), then wait on the same ID. Do not prompt the user. |
 | `completed` | Verify access and resume immediately as described below. |
-| `denied`, `cancelled`, `expired` | Stop the blocked work and report the outcome once. A new request requires explicit authorization. |
+| `denied`, `cancelled`, `expired` | Stop the blocked work and report the outcome once. A new request requires explicit authorization. An explicit correction in `deny_reason` authorizes that one in-scope retry; follow it. |
 
 ## 3. Verify and continue without a chat reply
 
