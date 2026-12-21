@@ -12,3 +12,5 @@
   your edits or could cause a conflict.
 - Stage, unstage, or commit only when explicitly authorized by the task or an
   active skill.
+- Use Agent Layer for agent launches and sign-ins, including Agent Access
+  requests (e.g. `al claude`).
