@@ -33,6 +33,9 @@ gh skill install nicholasjconn/skills tools/request-human-html-review
 - [`slack-inbox`](skills/tools/slack-inbox/): Catches the user up on Slack
   (Claude only) and keeps a small gitignored note of the last check and held
   threads.
+- [`stew-engine`](skills/tools/stew-engine/): Guides delegating coding tasks
+  and managing jobs with Steward Engine (`stew-engine`), including scoping,
+  parallelization, and handling waits and failures.
 
 ## Instructions
 
