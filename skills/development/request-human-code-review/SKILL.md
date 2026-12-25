@@ -1,10 +1,8 @@
 ---
 name: request-human-code-review
 description: >-
-  Request a human review of a Git diff or standalone patch in a browser, or
-  open a read-only diff view. Use when someone wants to inspect a diff, mark
-  files reviewed, leave general, file-level, or inline comments, and approve or
-  request changes. For agent-led code review, use the project's review workflow.
+  Request a human review of a Git diff or standalone patch in a browser, or open
+  a read-only diff view. Not for agent review.
 ---
 
 Use `python3 <skill-directory>/scripts/code_review.py start --help` to choose a

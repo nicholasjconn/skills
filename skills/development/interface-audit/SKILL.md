@@ -1,10 +1,9 @@
 ---
 name: interface-audit
 description: >-
-  Audit product interfaces as component boundaries, score complexity,
-  over-engineering, and debt, maintain interface audit reports,
-  and finish at the final recommendation gate. Use for fresh interface cleanup
-  audits or --update refreshes; not for implementation.
+  Audit product interfaces as component boundaries for complexity,
+  over-engineering, and debt (fresh or `--update` refresh), stopping at
+  recommendations. Not for implementation.
 ---
 
 # interface-audit

@@ -1,7 +1,8 @@
 ---
 name: tavily-web
-description: |
-  Use Tavily CLI for web search, URL extraction, site mapping, and cited research. Trigger when the user needs current web info, asks to search/read a page, provides URLs, or wants a sourced report. Do not use for browser automation, local docs, or Tavily setup.
+description: >-
+  Use Tavily CLI (`tvly`) for web search, URL extraction, site mapping, and
+  cited research. Not for browser automation, local docs, or setup.
 compatibility: Requires the Tavily CLI (`tvly`), authentication, and network access.
 allowed-tools: Bash(tvly:*)
 ---

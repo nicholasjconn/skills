@@ -1,12 +1,8 @@
 ---
 name: x-write
 description: >-
-  Use Steward's ./steward x write workflow to turn Nick's rough dictation or
-  source material into an initial pending X post or reply. Trigger on /x-write
-  or an initial-draft request. Do not use for direct revisions to an existing
-  draft unless Nick asks to rerun; otherwise edit it directly and use
-  ./steward x count. Excludes X setup or research, target discovery,
-  scheduling, queueing, and posting.
+  Draft an initial pending X post/reply via `./steward x write` (/x-write). Edit
+  existing drafts directly (`./steward x count`); excludes queueing/posting.
 ---
 
 # x-write

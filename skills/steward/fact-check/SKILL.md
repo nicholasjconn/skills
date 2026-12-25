@@ -1,12 +1,9 @@
 ---
 name: fact-check
 description: >-
-  Verify factual or current claims in drafts, posts, reports, decisions, or
-  agent-prepared text by producing a cited claim ledger, independent source
-  trace, contradiction pass, and publication-risk report. Use when evidence is
-  needed before publication, approval, or downstream reliance. Do not use for
-  copyediting, persuasion, open-ended research synthesis, or quick answers that
-  do not need a durable evidence report.
+  Verify factual claims in drafts or reports with a cited claim ledger and
+  source trace before publication or approval. Not for copyediting or quick
+  answers.
 ---
 
 # fact-check

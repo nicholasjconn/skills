@@ -1,9 +1,9 @@
 ---
 name: stew-engine
 description: >-
-  Delegate coding tasks and manage jobs with Steward Engine (stew-engine), an
-  automated system that handles coding, isolation, review, and shipping.
-  Excludes direct local coding and al dispatch.
+  Delegate coding tasks and manage automated coding, review, and shipping jobs
+  via Steward Engine (`stew-engine`). Not for direct coding, `al dispatch`, or
+  human-approved prose, skill, or prompt edits.
 ---
 
 # stew-engine
@@ -15,6 +15,18 @@ submit; a **job** is the durable Engine run executing it.
 Your responsibility is to scope and write the task, start the job, and handle
 its outcome. Use `stew-engine --help`, `stew-engine <subcommand> --help`, and
 `stew-engine workflows` for live workflows, commands, and flags.
+
+## When not to use
+
+- **Human-approved prose, skills, prompts, and instructions:** Do not run
+  `stew-engine` on non-code wording the user has already reviewed and approved.
+  Routing approved text through coder, simplifier, automated code-review, and
+  second human-review loops wastes tokens and re-litigates finished decisions.
+  Publish those edits directly per repository rules (or via `skill-sync` for
+  shared skills).
+- **Direct coding or `al dispatch`:** Use `stew-engine` only for engineering
+  work that benefits from isolated worktrees, automated code review, and
+  shipping.
 
 ## 1. Write and scope the task
 

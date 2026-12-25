@@ -1,9 +1,8 @@
 ---
 name: find-docs
 description: >-
-  Find API and library documentation when local docs or CLI help are insufficient,
-  especially for version-specific syntax, configuration, and migrations. Use
-  Context7 when available. Not for general web research or browser automation.
+  Look up version-specific API/library docs via Context7 when local docs or
+  `--help` are insufficient. Not for general web research or browsing.
 allowed-tools: Bash(ctx7:*)
 compatibility: Requires Node.js/npx for the Context7 CLI (ctx7), Context7 access/authentication when needed, and network access for external documentation.
 ---

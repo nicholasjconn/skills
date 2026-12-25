@@ -1,6 +1,8 @@
 ---
 name: write-procedure
-description: Create or substantially rewrite an agent-facing prompt, instruction, skill, procedure, or guide, then refine it through a user-selected multi-agent clarity review. Do not use for ordinary documentation, code review, or a small wording edit.
+description: >-
+  Write or rewrite an agent prompt, instruction, skill, procedure, or guide with
+  multi-agent clarity review. Not for ordinary docs or minor edits.
 ---
 
 # Write Procedure

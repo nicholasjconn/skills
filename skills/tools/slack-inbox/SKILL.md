@@ -1,12 +1,8 @@
 ---
 name: slack-inbox
 description: >-
-  Catch the user up on Slack and keep a small personal note of when you last
-  checked together and which threads they are holding to reply to or read
-  later. Use when the user asks to check Slack, catch up on Slack, see what's
-  new in Slack, or review or change held Slack threads. Claude only; other
-  agents dispatch the request to Claude. Not for one-off searches, drafting a
-  single message, or building Slack apps.
+  Catch up on Slack and track held threads (Claude only; other agents dispatch
+  to Claude). Not for one-off searches, single drafts, or Slack apps.
 license: MIT
 compatibility: Requires Claude with the Slack MCP server's search and read tools.
 ---

@@ -1,9 +1,8 @@
 ---
 name: request-human-auth
 description: >-
-  Use Agent Access for interactive CLI or MCP logins, OAuth, SSO and device
-  codes. Wait silently, verify access and resume the task automatically.
-  Excludes non-interactive API keys and unrequested pairing setup.
+  Use Agent Access for interactive CLI/MCP logins, OAuth, SSO, and device codes,
+  then verify and resume. Excludes static API keys and pairing.
 license: MIT
 allowed-tools: Bash(agent-access:*)
 ---

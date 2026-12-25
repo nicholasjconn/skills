@@ -1,10 +1,8 @@
 ---
 name: pr-retrospective
 description: >-
-  Score one merged GitHub PR after review. Use when the user asks to assess PR
-  value, correctness, risk control, reversibility, code health/debt, verification,
-  and strategy. Do not use for normal code review, CI repair, or shipping an
-  active PR.
+  Assess and score one merged GitHub PR after review. Not for active code
+  review, CI repair, or shipping.
 metadata:
   rubric_version: "1"
 ---
