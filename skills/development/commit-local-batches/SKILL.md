@@ -33,7 +33,8 @@ Compare the index, working tree and untracked files with the current branch
 tip. Keep existing staged changes and work in progress from other sessions
 separate unless explicitly included. Flag secrets, generated artifacts and
 large or duplicated assets before including them. Check whether shared files
-belong in another source repository.
+belong in another source repository. Look for files that shouldn't be
+committed. Suggest deleting them or adding them to `.gitignore`.
 
 Use the current branch as the target unless directed otherwise. Before a
 push, verify the remote branch and account for any local-only commits it
