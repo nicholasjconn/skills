@@ -3,7 +3,7 @@ name: commit-local-batches
 description: >-
   Prepare accumulated local changes for commit in review batches.
   Use when the user explicitly asks to work through accumulated local edits.
-  Excludes single named commits, status checks and PR shipping.
+  Excludes single named commits, status checks and standalone PR shipping.
 disable-model-invocation: true
 ---
 
@@ -14,23 +14,21 @@ independent reviews, each focused enough to finish in one sitting.
 
 ## Scope and approvals
 
-Start only on an explicit user request. Default to review only in the active
-checkout. Follow the repository's rules for review, branching and Git writes.
-Approval of a diff alone does not authorize staging, committing or pushing.
-If the user explicitly authorizes an operation for each approved batch, apply
-that instruction within its scope for as long as repository rules permit.
+Start only on an explicit user request. Follow the repository's review,
+branching and publication rules. Approval of a diff alone grants no permission
+to write to Git or publish changes.
 
 Keep a tracker and patch files in the project's private scratch directory or,
 if none is defined, a private temporary directory outside the checkout.
-Record the checkout, target branch, requested endpoint (review, commit or
-push), reviewers, pending outcomes and next step. For each batch retain the
-base SHA, patch versions, checks, review references, decisions and Git results.
+Record the checkout, target branch, default action after approval, reviewers,
+pending outcomes and next step. For each batch retain the base SHA, patch
+versions, checks, review references, decisions and Git results.
 When continuing, reconcile the tracker with live Git and review state.
 
 ## Plan the batches
 
-Compare the index, working tree and untracked files with the current branch
-tip. Keep existing staged changes and work in progress from other sessions
+In the active checkout, compare the index, working tree and untracked files
+with the branch tip. Keep staged changes and work from other sessions
 separate unless explicitly included. Flag secrets, generated artifacts and
 large or duplicated assets before including them. Check whether shared files
 belong in another source repository. Look for files that shouldn't be
@@ -47,13 +45,18 @@ small changes the user can assess together. Split only when a separate
 decision or a more focused review is worth another interruption. Avoid
 arbitrary file or line limits.
 
-Give a short outline in dependency order. For review only, group dependencies
-so each patch stands alone.
+Give a short outline in dependency order. Ask these questions together,
+skipping any the user or repository has already answered.
 
-Use the reviewers the user or repository selected. If none are specified,
-ask with the outline which independent reviewers to use or whether to
-proceed without them. Wait for the user's answer before starting the first
-batch.
+- **What should I do by default after you approve each batch?** Offer options
+  that fit the repository, such as stopping at review, committing locally,
+  committing and pushing directly to `main`, running an Engine ship job, or
+  opening a PR manually. Explain up front if a step needs a fresh request
+  for each batch.
+- **Which independent reviewers should I use, if any?**
+
+Wait for the answers before starting the first batch. For review only,
+group dependencies so each patch stands alone.
 
 ## Review one batch
 
@@ -82,9 +85,11 @@ batch.
 ## Close the batch and continue
 
 Record the verdict. Keep rejected or deferred work out of later batches.
-For approved work, perform only the requested Git operations. Ask for any
-missing permission specific to those operations. Hold dependent batches
-until their prerequisites are in the base.
+After approval, carry out the chosen default unless the user overrides it
+for that batch. Reuse the user's authorization wherever repository rules
+permit. Ask only for missing permissions. For a shipping job or PR, use the
+repository's workflow and verify the requested outcome. Hold dependent
+batches until their prerequisites are in the base.
 
 Before writing, recheck the base, index and approved patch. If the base
 moved, revalidate the patch against the new tip. Return changed scope or
