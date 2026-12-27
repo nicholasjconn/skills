@@ -1,16 +1,16 @@
 ---
 name: commit-local-batches
 description: >-
-  Prepare accumulated local changes for commit in bite-sized reviews.
-  Use when working through a large local diff at the user's explicit request.
+  Prepare accumulated local changes for commit in review batches.
+  Use when the user explicitly asks to work through accumulated local edits.
   Excludes single named commits, status checks and PR shipping.
 disable-model-invocation: true
 ---
 
 # Commit local work in batches
 
-Turn accumulated edits into a short sequence of independently reviewable
-changes. Give the user one meaningful decision at a time.
+Minimize the user's total review time. Aim for a short sequence of
+independent reviews, each focused enough to finish in one sitting.
 
 ## Scope and approvals
 
@@ -41,14 +41,19 @@ push, verify the remote branch and account for any local-only commits it
 would publish. If the target differs from HEAD, reconcile both histories
 before preparing a patch. Obtain authorization for any required Git writes.
 
-Group by outcome. Keep related code, tests, documentation and cleanup together.
-Split where the user could accept one outcome and defer another. Combine small
-fixes into a meaningful review. Avoid arbitrary file or line limits.
+Consider the whole diff before choosing the first batch. Group by outcome,
+keeping related code, tests, documentation and cleanup together. Combine
+small changes the user can assess together. Split only when a separate
+decision or a more focused review is worth another interruption. Avoid
+arbitrary file or line limits.
 
-Give a short outline in dependency order. Use the reviewers the user or
-repository selected. If none are specified, ask with the outline whether the
-user wants independent reviewers and which to use. Start with the first
-unblocked batch. For review only, group dependencies so each patch stands alone.
+Give a short outline in dependency order. For review only, group dependencies
+so each patch stands alone.
+
+Use the reviewers the user or repository selected. If none are specified,
+ask with the outline which independent reviewers to use or whether to
+proceed without them. Wait for the user's answer before starting the first
+batch.
 
 ## Review one batch
 
