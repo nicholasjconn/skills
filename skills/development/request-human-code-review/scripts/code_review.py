@@ -510,10 +510,17 @@ def git_snapshot(args):
         # Git has no batch form of this diff, so each untracked file costs one process.
         with ThreadPoolExecutor() as pool:
             files.extend(pool.map(added, untracked))
-    scope = json.dumps([
-        str(repo), args.base, args.head, args.merge_base,
-        (branch or current) if args.head in (None, "HEAD") or args.base == "HEAD" else None,
-    ])
+    if head and args.review_sequence is not None:
+        common_dir = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        # Keep full review marks under the original base even when the PR base moves.
+        review_base = commit(args.review_base) if args.review_base else (None if args.merge_base else base)
+        scope = json.dumps([os.fsdecode(common_dir.removesuffix(b"\n")), args.review_sequence,
+                            review_base])
+    else:
+        scope = json.dumps([
+            str(repo), args.base, args.head, args.merge_base,
+            (branch or current) if args.head in (None, "HEAD") or args.base == "HEAD" else None,
+        ])
     comparison = {
         "repo": str(repo), "base": args.base, "base_commit": base,
         "head": args.head, "head_commit": head, "merge_base": args.merge_base,
@@ -653,6 +660,7 @@ class Review:
         self.session = args.session
         self.expires_at = None
         self.read_only = bool(getattr(args, "read_only", False))
+        self.marks_only = args.marks_only
         self.return_url = validate_return_url(args.return_url)
         self.scope, comparison, self.files = snapshot(args)
         self.assets = {name: ("text/javascript", (ASSETS / name).read_bytes())
@@ -703,6 +711,7 @@ class Review:
             "comments": [] if self.read_only else list(payload["comments"].values()),
             "reviewed": [False] * len(self.files) if self.read_only else [file["reviewed"] for file in self.file_statuses(db)],
             **({"read_only": True} if self.read_only else {}),
+            **({"marks_only": True} if self.marks_only else {}),
             **({"return_url": self.return_url} if self.return_url else {}),
         })
         before, after = self.document
@@ -744,6 +753,8 @@ class Review:
                 ((self.scope, file.key, file.version) for file in files),
             )
             return {"reviewed": flag}
+        if self.marks_only and route in ("comment", "delete", "submit"):
+            raise ValueError("Only reviewed marks can be changed in this diff view")
         comments = payload["comments"]
         if route == "comment":
             body = data.get("body")
@@ -978,6 +989,13 @@ def validate_return_url(value):
 
 
 def start(args):
+    if args.review_sequence is not None:
+        if not args.review_sequence.strip():
+            raise ValueError("--review-sequence must not be blank")
+        if args.patch or not args.head:
+            raise ValueError("--review-sequence requires --head and cannot be used with --patch")
+    if args.review_base is not None and (not args.review_sequence or not args.merge_base):
+        raise ValueError("--review-base requires --review-sequence and --merge-base")
     if args.merge_base and not args.head:
         raise ValueError("--merge-base requires --head")
     if args.patch and (args.base != "HEAD" or args.head or args.merge_base):
@@ -993,12 +1011,18 @@ def start(args):
         command.extend(("--repo", str(args.repo or Path.cwd()), f"--base={args.base}"))
     if args.head:
         command.append(f"--head={args.head}")
+    if args.review_sequence is not None:
+        command.append(f"--review-sequence={args.review_sequence}")
+    if args.review_base is not None:
+        command.append(f"--review-base={args.review_base}")
     if args.merge_base:
         command.append("--merge-base")
     if args.tailscale:
         command.append("--tailscale")
     if args.read_only:
         command.append("--read-only")
+    if args.marks_only:
+        command.append("--marks-only")
     if return_url:
         command.append(f"--return-url={return_url}")
     with log_path.open("xb") as log:
@@ -1069,10 +1093,14 @@ def main():
         source.add_argument("--patch", type=Path, help="Standalone unified diff or Git patch file")
         command.add_argument("--base", default="HEAD", help="Baseline Git revision (default: HEAD)")
         command.add_argument("--head", help="Compare this Git revision instead of the working tree")
+        command.add_argument("--review-sequence", help="Share reviewed marks across heads for this sequence (requires --head)")
+        command.add_argument("--review-base", help="Original full review base to share marks with (--review-sequence and --merge-base)")
         command.add_argument("--merge-base", action="store_true", help="Compare from the merge base of --base and --head")
         command.add_argument("--tailscale", action="store_true", help="Share privately on the tailnet over HTTPS using Tailscale Serve")
-        command.add_argument("--read-only", action="store_true", help="Open a view-only diff without comments, reviewed marks, or review submission")
-        command.add_argument("--return-url", help="Optional http(s) URL linked from the post-submit completion screen or read-only header")
+        mode = command.add_mutually_exclusive_group()
+        mode.add_argument("--marks-only", action="store_true", help="Allow reviewed marks without comments or review submission")
+        mode.add_argument("--read-only", action="store_true", help="Open a view-only diff without comments, reviewed marks, or review submission")
+        command.add_argument("--return-url", help="Optional http(s) URL linked from the post-submit completion screen or the read-only or marks-only header")
     worker.add_argument("--session")
     read = commands.add_parser("result", help="Print the review status, verdict, summary, and submitted comments as JSON")
     read.add_argument("session", help="Session ID returned by start")

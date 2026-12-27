@@ -35,6 +35,7 @@ let reviewActionsTrigger = null;
 let reviewActionsHasNativeInvoker = false;
 let returnUrl = null;
 let readOnly = false;
+let feedbackDisabled = false;
 const nativeReviewPopover = typeof fileReviewActions.showPopover === 'function';
 if (nativeReviewPopover) {
   fileReviewActions.setAttribute('popover', 'manual');
@@ -689,6 +690,8 @@ class FileView {
     });
     if (!readOnly) {
       this.mark.addEventListener('change', () => saveReviewMarks([this], this.mark.checked, {scrollTo: this}));
+    }
+    if (!feedbackDisabled) {
       this.diff.addEventListener('click', () => requestAnimationFrame(updateSelection));
       this.addComment.addEventListener('pointerdown', event => {
         if (selection?.view !== this) return;
@@ -1034,7 +1037,7 @@ function selectedCode() {
 }
 
 function updateSelection() {
-  if (readOnly) return;
+  if (feedbackDisabled) return;
   const previous = selection?.view;
   const attempt = pressedSelection ?? selectedCode();
   const feedback = attempt?.message ? attempt : null;
@@ -1135,7 +1138,7 @@ function focusEditor() {
 }
 
 function openEditor(target, body = target.body ?? '') {
-  if (readOnly || savingComment || submitting || target.view?.savingMark || deletingComments.has(target.id)) return;
+  if (feedbackDisabled || savingComment || submitting || target.view?.savingMark || deletingComments.has(target.id)) return;
   if (editing) {
     focusEditor();
     return;
@@ -1329,7 +1332,7 @@ function updateSubmitDialog() {
 }
 
 function openSubmitDialog() {
-  if (readOnly || byId('submit-review').disabled || submitDialog.open) return;
+  if (feedbackDisabled || byId('submit-review').disabled || submitDialog.open) return;
   if (fileReviewActionsOpen()) dismissFileReviewActions();
   const reviewedCount = views.filter(view => view.file.reviewed).length;
   const commentSummary = countLabel(comments.length, 'comment');
@@ -1408,14 +1411,14 @@ function showExpiryNotice(expiresAt) {
   setTimeout(() => {
     if (byId('workspace').hidden) return;
     const time = date.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
-    notice.textContent = readOnly
+    notice.textContent = feedbackDisabled
       ? `Diff view closes at ${time}.`
       : `Review closes at ${time}. Submit before then to send your comments.`;
     notice.hidden = false;
   }, Math.max(0, remaining - 15 * 60_000));
   setTimeout(() => {
     if (!byId('workspace').hidden) {
-      notice.textContent = readOnly
+      notice.textContent = feedbackDisabled
         ? 'This diff view expired.'
         : 'This review expired. Saved comments can be recovered.';
       notice.hidden = false;
@@ -1437,23 +1440,25 @@ function initialize() {
   const progress = JSON.parse(byId('review-state').textContent);
   returnUrl = progress.return_url || null;
   readOnly = Boolean(progress.read_only);
+  feedbackDisabled = readOnly || Boolean(progress.marks_only);
+  document.body.classList.toggle('no-feedback', feedbackDisabled);
   document.body.classList.toggle('read-only', readOnly);
-  if (readOnly) {
+  if (feedbackDisabled) {
     document.title = 'Diff view';
     const heading = document.querySelector('.review-title h1');
     if (heading) {
       heading.textContent = 'Diff view';
-      heading.after(element('span', 'readonly-badge', 'Read-only'));
+      if (readOnly) heading.after(element('span', 'readonly-badge', 'Read-only'));
     }
     if (returnUrl) {
       const link = element('a', 'return-link', '← Return');
       link.href = returnUrl;
       byId('review-actions').prepend(link);
     }
-    byId('bulk-options').hidden = false;
+    if (readOnly) byId('bulk-options').hidden = false;
     byId('bulk-filter').placeholder = 'Filter changed files…';
   }
-  result.files.forEach((file, index) => { file.reviewed = readOnly ? false : progress.reviewed[index]; });
+  result.files.forEach((file, index) => { file.reviewed = progress.reviewed[index]; });
   comments = progress.comments;
   updateReviewCommentTotal();
   updateGeneralCommentCount();

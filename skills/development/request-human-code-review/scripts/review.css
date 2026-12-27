@@ -229,22 +229,24 @@ textarea { width: 100%; resize: vertical; padding: .6rem; border: 1px solid #9ba
   .submit-actions { display: grid; grid-template-columns: 1fr 1fr; }
   #cancel-submit { grid-column: 1 / -1; margin-right: 0; order: 3; }
 }
-body.read-only #review-comment-total,
-body.read-only .files-footer,
-body.read-only #general-comments,
+body.no-feedback #review-comment-total,
+body.no-feedback .files-footer,
+body.no-feedback #general-comments,
 body.read-only #toggle-bulk,
 body.read-only #mark-selected,
 body.read-only #bulk-options label,
 body.read-only .folder-reviewed,
-body.read-only .comment-count,
+body.no-feedback .comment-on-file,
+body.no-feedback .add-comment,
+body.no-feedback .comment-count,
 body.read-only .file-heading .actions,
-body.read-only .selection-hint { display: none !important; }
+body.no-feedback .selection-hint { display: none !important; }
 body.read-only #bulk-tools { padding: .45rem .6rem; }
 body.read-only #bulk-options { margin: 0; }
-body.read-only #review-actions { gap: .75rem; }
-body.read-only #diff-layout { padding: .28rem .48rem; }
+body.no-feedback #review-actions { gap: .75rem; }
+body.no-feedback #diff-layout { padding: .28rem .48rem; }
 @media (max-width: 780px) {
-  body.read-only .workspace.sidebar-hidden .file-sidebar { grid-template-columns: minmax(0, 1fr); }
-  body.read-only #review-actions { gap: .45rem; }
-  body.read-only .return-link { padding: .3rem .68rem; font-size: .84rem; }
+  body.no-feedback .workspace.sidebar-hidden .file-sidebar { grid-template-columns: minmax(0, 1fr); }
+  body.no-feedback #review-actions { gap: .45rem; }
+  body.no-feedback .return-link { padding: .3rem .68rem; font-size: .84rem; }
 }
