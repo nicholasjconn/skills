@@ -26,9 +26,10 @@ List each relevant requirement with evidence and status.
 Use integers from 1 (clean/simple) to 5 (complex, over-engineered, or fragile):
 
 - `Complexity`: difficulty understanding or reasoning about the boundary
-- `Over-engineering`: unused or premature machinery
-- `Debt`: coupling, weak tests, unclear ownership, fragility, or costly failure
-  modes
+- `Over-engineering`: unused, premature, redundant, or disproportionate
+  machinery (tests confirm behavior, not necessity)
+- `Debt`: coupling, duplication, weak tests, unclear ownership, fragility, or
+  demonstrated failure modes
 
 Average the three scores to one decimal place.
 
