@@ -13,7 +13,7 @@ function createHtmlReview(options) {
 
   const overlayCss = String.raw`
 .steward-review-ui, .steward-review-ui * { box-sizing: border-box; pointer-events: auto; }
-#steward-review-root { width: max-content; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; position: fixed; z-index: 2147483647; top: 22px; left: 50%; display: flex; align-items: center; gap: 5px; min-height: 50px; padding: 6px; color: #f8fafc; background: rgba(15,23,42,.96); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; box-shadow: 0 16px 44px rgba(15,23,42,.28), 0 2px 8px rgba(15,23,42,.18); transform: translateX(-50%); font: 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; backdrop-filter: blur(14px); user-select: none; }
+#steward-review-root { width: max-content; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; position: fixed; z-index: 2147483646; top: 22px; left: 50%; display: flex; align-items: center; gap: 5px; min-height: 50px; padding: 6px; color: #f8fafc; background: rgba(15,23,42,.96); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; box-shadow: 0 16px 44px rgba(15,23,42,.28), 0 2px 8px rgba(15,23,42,.18); transform: translateX(-50%); font: 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; backdrop-filter: blur(14px); user-select: none; }
 #steward-review-root.steward-review-enter { animation: steward-review-enter .18s ease-out; }
 #steward-review-root button, .steward-review-popup button { appearance: none; margin: 0; text-transform: none; letter-spacing: normal; white-space: nowrap; }
 #steward-review-root button { appearance: none; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 0; max-width: none; height: 38px; cursor: pointer; margin: 0; border: 0; border-radius: 999px; padding: 0 13px; color: #e2e8f0; background: transparent; transition: background .14s ease, color .14s ease, box-shadow .14s ease, transform .14s ease; font: inherit; font-size: 13px; font-weight: 650; line-height: 1; text-transform: none; letter-spacing: normal; white-space: nowrap; }
@@ -47,7 +47,7 @@ function createHtmlReview(options) {
 .steward-review-pin.sr-enter { animation: steward-review-pin-in .22s cubic-bezier(.2,.8,.2,1.2); }
 .steward-review-pin:hover, .steward-review-pin:focus-visible { background: #fde047; box-shadow: 0 8px 22px rgba(23,37,84,.34); transform: translate(-50%,-50%) scale(1.08); outline: none; }
 .steward-review-highlight { position: absolute; z-index: 2147483644; border-radius: 3px; background: rgba(250,204,21,.42); box-shadow: 0 0 0 1px rgba(202,138,4,.16); pointer-events: none; }
-.steward-review-popup { position: fixed; z-index: 2147483646; width: min(350px, calc(100vw - 24px)); padding: 14px; color: #172033; background: #fff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 22px 60px rgba(15,23,42,.3), 0 2px 8px rgba(15,23,42,.1); font: 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.steward-review-popup { position: fixed; z-index: 2147483647; width: min(350px, calc(100vw - 24px)); padding: 14px; color: #172033; background: #fff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 22px 60px rgba(15,23,42,.3), 0 2px 8px rgba(15,23,42,.1); font: 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 .steward-review-popup.sr-enter, .steward-review-info.sr-enter { animation: steward-review-popup-in .16s ease-out; }
 .steward-review-popup .sr-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 11px; cursor: grab; touch-action: none; user-select: none; }
 .steward-review-popup .sr-popup-head:active { cursor: grabbing; }
@@ -112,9 +112,9 @@ function createHtmlReview(options) {
   // Inline-important host geometry also protects the one node page CSS can
   // still reach from clipping, sizing, and pointer-event overrides.
   overlayLayer.style.cssText = 'position:fixed!important;inset:auto!important;top:0!important;left:0!important;display:block!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;background:transparent!important;pointer-events:none!important;z-index:2147483647!important';
-  // Keep the root open and delegate focus so browser automation, macOS
-  // Accessibility / dictation tools, and Cmd+V resolve cleanly to the editor.
-  const overlayShadow = overlayLayer.attachShadow({mode: 'open', delegatesFocus: true});
+  // Keep the root open so browser automation and accessibility tooling can
+  // inspect the review controls; shadow CSS isolation does not depend on mode.
+  const overlayShadow = overlayLayer.attachShadow({mode: 'open'});
   const overlayStyle = document.createElement('style');
   overlayStyle.textContent = overlayCss;
   overlayShadow.appendChild(overlayStyle);
@@ -470,6 +470,10 @@ function createHtmlReview(options) {
     }
   };
   const showOverlayLayer = () => showAsPopover(overlayLayer);
+  const promoteOverlayLayer = () => {
+    hideAsPopover(overlayLayer);
+    showOverlayLayer();
+  };
   const placeFixedElement = (node, clientX, clientY, origin = containingBlockOrigin()) => {
     // The keyboard can shrink the visible area while the page layout stays the same.
     // Client coordinates and the visual viewport offsets share the layout origin.
@@ -941,15 +945,15 @@ function createHtmlReview(options) {
   // created or changed. Closing an editor discards its temporary screen
   // position but keeps any previously saved comment anchored to the page.
   const closePopup = () => {
-    if (draft?.item) rememberComment(draft.item);
-    else if (draft) rememberDeletion(draft.id);
-    if (draft?.provisionalId) removeHighlight(draft.provisionalId);
-    if (popup) {
-      popup.remove();
-    }
+    const closingPopup = popup;
+    const closingDraft = draft;
     popup = null;
     popupPosition = null;
     draft = null;
+    if (closingDraft?.item) rememberComment(closingDraft.item);
+    else if (closingDraft) rememberDeletion(closingDraft.id);
+    if (closingDraft?.provisionalId) removeHighlight(closingDraft.provisionalId);
+    if (closingPopup) closingPopup.remove();
     queueDraftSave();
   };
   const updateCount = () => {
@@ -1101,9 +1105,10 @@ function createHtmlReview(options) {
     `;
     shieldReviewUi(popup);
     // Keep the editor inside overlayLayer's existing top-layer shadow tree
-    // without nesting a second popover, which breaks macOS AX focus / paste.
+    // without nesting a second popover, and re-promote overlayLayer so the
+    // editor paints above any page popover opened after the overlay started.
     overlayShadow.appendChild(popup);
-    showOverlayLayer();
+    promoteOverlayLayer();
     draft = item ? { item } : {
       ...target,
       id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
@@ -1124,7 +1129,7 @@ function createHtmlReview(options) {
       textarea.focus({preventScroll: true});
     };
     const syncEditorState = () => {
-      if (!popup || !textarea.isConnected) return;
+      if (!popup || !draft || !textarea.isConnected) return;
       save.disabled = !textarea.value.trim();
       rememberOpenDraft();
       queueDraftSave();
@@ -1134,7 +1139,7 @@ function createHtmlReview(options) {
     textarea.addEventListener('input', syncEditorState);
     textarea.addEventListener('change', syncEditorState);
     textarea.addEventListener('compositionend', syncEditorState);
-    textarea.addEventListener('paste', () => queueMicrotask(syncEditorState));
+    textarea.addEventListener('paste', () => setTimeout(syncEditorState, 0));
     textarea.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); savePopup(); }
       if (event.key === 'Escape') { event.preventDefault(); closePopup(); }
@@ -1275,13 +1280,9 @@ function createHtmlReview(options) {
     }
     const topPoint = toTopClientPoint(event.clientX, event.clientY, target, geometry) || anchor;
     // The pointerup handler opens the editor and leaves text mode before the
-    // same gesture's click. Consume that click so links cannot navigate, and
-    // clear the flag after the current tick if a cross-element drag emits none.
-    const selectionDoc = ownerDocumentOf(target);
-    textSelectionClickDocument = selectionDoc;
-    setTimeout(() => {
-      if (textSelectionClickDocument === selectionDoc) textSelectionClickDocument = null;
-    }, 0);
+    // same gesture's click. Consume that click so links cannot navigate.
+    // onPointerDown clears the flag if a cross-element drag emits no click.
+    textSelectionClickDocument = ownerDocumentOf(target);
     selection.removeAllRanges();
     setMode('interact');
     openPopup(null, topPoint.x, topPoint.y, {
