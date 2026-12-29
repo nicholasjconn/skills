@@ -13,7 +13,7 @@ function createHtmlReview(options) {
 
   const overlayCss = String.raw`
 .steward-review-ui, .steward-review-ui * { box-sizing: border-box; pointer-events: auto; }
-#steward-review-root { width: max-content; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; position: fixed; z-index: 2147483647; top: 22px; left: 50%; display: flex; align-items: center; gap: 5px; min-height: 50px; padding: 6px; color: #f8fafc; background: rgba(15,23,42,.96); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; box-shadow: 0 16px 44px rgba(15,23,42,.28), 0 2px 8px rgba(15,23,42,.18); transform: translateX(-50%); font: 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; backdrop-filter: blur(14px); user-select: none; }
+#steward-review-root { width: max-content; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; position: fixed; z-index: 2147483646; top: 22px; left: 50%; display: flex; align-items: center; gap: 5px; min-height: 50px; padding: 6px; color: #f8fafc; background: rgba(15,23,42,.96); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; box-shadow: 0 16px 44px rgba(15,23,42,.28), 0 2px 8px rgba(15,23,42,.18); transform: translateX(-50%); font: 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; backdrop-filter: blur(14px); user-select: none; }
 #steward-review-root.steward-review-enter { animation: steward-review-enter .18s ease-out; }
 #steward-review-root button, .steward-review-popup button { appearance: none; margin: 0; text-transform: none; letter-spacing: normal; white-space: nowrap; }
 #steward-review-root button { appearance: none; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 0; max-width: none; height: 38px; cursor: pointer; margin: 0; border: 0; border-radius: 999px; padding: 0 13px; color: #e2e8f0; background: transparent; transition: background .14s ease, color .14s ease, box-shadow .14s ease, transform .14s ease; font: inherit; font-size: 13px; font-weight: 650; line-height: 1; text-transform: none; letter-spacing: normal; white-space: nowrap; }
@@ -47,7 +47,7 @@ function createHtmlReview(options) {
 .steward-review-pin.sr-enter { animation: steward-review-pin-in .22s cubic-bezier(.2,.8,.2,1.2); }
 .steward-review-pin:hover, .steward-review-pin:focus-visible { background: #fde047; box-shadow: 0 8px 22px rgba(23,37,84,.34); transform: translate(-50%,-50%) scale(1.08); outline: none; }
 .steward-review-highlight { position: absolute; z-index: 2147483644; border-radius: 3px; background: rgba(250,204,21,.42); box-shadow: 0 0 0 1px rgba(202,138,4,.16); pointer-events: none; }
-.steward-review-popup { position: fixed; z-index: 2147483646; width: min(350px, calc(100vw - 24px)); padding: 14px; color: #172033; background: #fff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 22px 60px rgba(15,23,42,.3), 0 2px 8px rgba(15,23,42,.1); font: 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.steward-review-popup { position: fixed; z-index: 2147483647; width: min(350px, calc(100vw - 24px)); padding: 14px; color: #172033; background: #fff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 22px 60px rgba(15,23,42,.3), 0 2px 8px rgba(15,23,42,.1); font: 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 .steward-review-popup.sr-enter, .steward-review-info.sr-enter { animation: steward-review-popup-in .16s ease-out; }
 .steward-review-popup .sr-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 11px; cursor: grab; touch-action: none; user-select: none; }
 .steward-review-popup .sr-popup-head:active { cursor: grabbing; }
@@ -80,12 +80,12 @@ function createHtmlReview(options) {
 .steward-review-hover { outline: 3px solid #3b82f6 !important; outline-offset: 2px !important; cursor: crosshair !important; }
 @keyframes steward-review-enter { from { opacity: 0; transform: translate(-50%,-8px) scale(.97); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
 @keyframes steward-review-status { from { opacity: 0; transform: translate(-50%,-3px); } to { opacity: 1; transform: translate(-50%,0); } }
-@keyframes steward-review-popup-in { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes steward-review-popup-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes steward-review-pin-in { from { opacity: 0; transform: translate(-50%,-50%) scale(.55); } to { opacity: 1; transform: translate(-50%,-50%) scale(1); } }
 @media (max-width: 520px) { #steward-review-root .sr-send-label { display: none; } #steward-review-root .sr-send { width: 38px; padding: 0; } .steward-review-popup .sr-hint { display: none; } .steward-review-popup textarea { font-size: 16px; } }
 :host, :host(:popover-open) { position: fixed !important; inset: unset !important; top: 0 !important; left: 0 !important; display: block; width: 0 !important; height: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: none !important; overflow: visible !important; background: transparent !important; color: inherit !important; pointer-events: none; z-index: 2147483647; }
-:host::backdrop, .steward-review-popup::backdrop, .steward-review-info::backdrop { display: none; }
-.steward-review-popup, .steward-review-popup:popover-open { position: fixed !important; margin: 0 !important; width: min(350px, calc(100vw - 24px)) !important; height: fit-content !important; overflow: auto !important; overscroll-behavior: contain; }
+:host::backdrop, .steward-review-info::backdrop { display: none; }
+.steward-review-popup { position: fixed !important; margin: 0 !important; width: min(350px, calc(100vw - 24px)) !important; height: fit-content !important; overflow: auto !important; overscroll-behavior: contain; }
 .steward-review-info, .steward-review-info:popover-open { position: fixed !important; margin: 0 !important; width: max-content !important; height: fit-content !important; overflow: visible !important; }
 @media (prefers-reduced-motion: reduce) { #steward-review-root, .steward-review-pin, .steward-review-popup, .steward-review-info, .steward-review-pin.sr-enter, .steward-review-popup.sr-enter, .steward-review-info.sr-enter, #steward-review-root .sr-status { animation: none; transition: none; } }
 `;
@@ -470,6 +470,10 @@ function createHtmlReview(options) {
     }
   };
   const showOverlayLayer = () => showAsPopover(overlayLayer);
+  const promoteOverlayLayer = () => {
+    hideAsPopover(overlayLayer);
+    showOverlayLayer();
+  };
   const placeFixedElement = (node, clientX, clientY, origin = containingBlockOrigin()) => {
     // The keyboard can shrink the visible area while the page layout stays the same.
     // Client coordinates and the visual viewport offsets share the layout origin.
@@ -511,7 +515,6 @@ function createHtmlReview(options) {
       if (infoRect) placeFixedElement(infoPanel, infoRect.left, infoRect.top, origin);
     }
     if (popup) {
-      showAsPopover(popup);
       placePopup(origin);
     }
     refreshComments();
@@ -522,7 +525,6 @@ function createHtmlReview(options) {
     if (overlayLayer.parentElement === host) {
       showOverlayLayer();
       if (infoPanel) showAsPopover(infoPanel);
-      if (popup) showAsPopover(popup);
       refreshComments();
       return;
     }
@@ -943,16 +945,15 @@ function createHtmlReview(options) {
   // created or changed. Closing an editor discards its temporary screen
   // position but keeps any previously saved comment anchored to the page.
   const closePopup = () => {
-    if (draft?.item) rememberComment(draft.item);
-    else if (draft) rememberDeletion(draft.id);
-    if (draft?.provisionalId) removeHighlight(draft.provisionalId);
-    if (popup) {
-      hideAsPopover(popup);
-      popup.remove();
-    }
+    const closingPopup = popup;
+    const closingDraft = draft;
     popup = null;
     popupPosition = null;
     draft = null;
+    if (closingDraft?.item) rememberComment(closingDraft.item);
+    else if (closingDraft) rememberDeletion(closingDraft.id);
+    if (closingDraft?.provisionalId) removeHighlight(closingDraft.provisionalId);
+    if (closingPopup) closingPopup.remove();
     queueDraftSave();
   };
   const updateCount = () => {
@@ -1083,7 +1084,6 @@ function createHtmlReview(options) {
     popup = document.createElement('div');
     popupPosition = {left: clientX + 14, top: clientY + 14};
     popup.className = 'steward-review-ui steward-review-popup';
-    popup.setAttribute('popover', 'manual');
     const number = item ? comments.indexOf(item) + 1 : null;
     popup.innerHTML = `
       <div class="sr-popup-head">
@@ -1104,11 +1104,11 @@ function createHtmlReview(options) {
       <div class="sr-error" role="status"></div>
     `;
     shieldReviewUi(popup);
-    // Focus-trapping dialog libraries reject focus outside their content.
-    // Keep the editor inside the active dialog so its textarea remains usable
-    // without weakening the page's production modal behavior.
+    // Keep the editor inside overlayLayer's existing top-layer shadow tree
+    // without nesting a second popover, and re-promote overlayLayer so the
+    // editor paints above any page popover opened after the overlay started.
     overlayShadow.appendChild(popup);
-    showAsPopover(popup);
+    promoteOverlayLayer();
     draft = item ? { item } : {
       ...target,
       id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
@@ -1124,16 +1124,30 @@ function createHtmlReview(options) {
     }
     const textarea = popup.querySelector('textarea');
     const save = popup.querySelector('.sr-save');
-    textarea.value = item ? item.comment : '';
-    save.disabled = !textarea.value.trim();
-    textarea.addEventListener('input', () => {
+    const focusEditor = () => {
+      if (!active || overlayLayer.inert || !popup || !textarea.isConnected) return;
+      textarea.focus({preventScroll: true});
+    };
+    const syncEditorState = () => {
+      if (!popup || !draft || !textarea.isConnected) return;
       save.disabled = !textarea.value.trim();
       rememberOpenDraft();
       queueDraftSave();
-    });
+    };
+    textarea.value = item ? item.comment : '';
+    save.disabled = !textarea.value.trim();
+    textarea.addEventListener('input', syncEditorState);
+    textarea.addEventListener('change', syncEditorState);
+    textarea.addEventListener('compositionend', syncEditorState);
+    textarea.addEventListener('paste', () => setTimeout(syncEditorState, 0));
     textarea.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); savePopup(); }
       if (event.key === 'Escape') { event.preventDefault(); closePopup(); }
+    });
+    popup.addEventListener('pointerdown', (event) => {
+      if (event.target === textarea || event.target.closest('button')) return;
+      event.preventDefault();
+      focusEditor();
     });
     popup.querySelector('.sr-close').addEventListener('click', closePopup);
     save.addEventListener('click', savePopup);
@@ -1158,7 +1172,8 @@ function createHtmlReview(options) {
       dragHandle.addEventListener('pointerup', end);
       dragHandle.addEventListener('pointercancel', end);
     });
-    textarea.focus();
+    focusEditor();
+    requestAnimationFrame(focusEditor);
   };
 
   comments.forEach(ensurePin);
@@ -1266,7 +1281,9 @@ function createHtmlReview(options) {
     const topPoint = toTopClientPoint(event.clientX, event.clientY, target, geometry) || anchor;
     // The pointerup handler opens the editor and leaves text mode before the
     // same gesture's click. Consume that click so links cannot navigate.
+    // onPointerDown clears the flag if a cross-element drag emits no click.
     textSelectionClickDocument = ownerDocumentOf(target);
+    selection.removeAllRanges();
     setMode('interact');
     openPopup(null, topPoint.x, topPoint.y, {
       targetType: 'text',
@@ -1562,7 +1579,6 @@ function createHtmlReview(options) {
   const hideReview = (saveWarning = '') => {
     setMode('interact');
     closeInfo();
-    if (popup) hideAsPopover(popup);
     if (saveWarning) {
       overlayLayer.classList.add('sr-completed');
       status.textContent = saveWarning;

@@ -157,10 +157,64 @@ async (page) => {
       throw new Error('Popup did not return to its opening position');
     }
     await page.getByRole('button', {name: 'Close comment'}).click();
+
+    // Verify focus retention, paste/change/compositionend sync, discard safety,
+    // toolbar z-index ordering, and re-promotion above a late page popover.
+    await page.evaluate(() => {
+      reviewApi.clearComments();
+      const p = document.createElement('div');
+      p.id = 'late-page-popover';
+      p.setAttribute('popover', 'manual');
+      p.style.cssText = 'position:fixed;left:40px;top:40px;width:460px;height:360px;background:#fff;margin:0;padding:12px';
+      p.textContent = 'Late page popover content';
+      document.body.appendChild(p);
+      p.showPopover();
+    });
+    await page.locator('.sr-add').click();
+    await page.locator('#late-page-popover').click({position: {x: 120, y: 80}});
+    const editorCheck = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+      const layer = document.querySelector('.sr-layer');
+      const sr = layer.shadowRoot;
+      const rootEl = sr.querySelector('#steward-review-root');
+      const pop = sr.querySelector('.steward-review-popup');
+      const ta = pop.querySelector('textarea');
+      const saveBtn = pop.querySelector('.sr-save');
+      const focused = sr.activeElement === ta;
+      const nestedPopover = pop.hasAttribute('popover');
+      const popupAboveRoot = Number(getComputedStyle(pop).zIndex) > Number(getComputedStyle(rootEl).zIndex);
+      const rect = ta.getBoundingClientRect();
+      const topHit = document.elementFromPoint(rect.left + 12, rect.top + 12) === layer;
+      ta.value = 'Changed without input';
+      ta.dispatchEvent(new Event('change'));
+      const enabledByChange = !saveBtn.disabled;
+      ta.value = '';
+      ta.dispatchEvent(new Event('input'));
+      ta.value = 'Composed text';
+      ta.dispatchEvent(new Event('compositionend'));
+      const enabledByComposition = !saveBtn.disabled;
+      ta.value = '';
+      ta.dispatchEvent(new Event('input'));
+      ta.dispatchEvent(new Event('paste'));
+      ta.value = 'Pasted text';
+      setTimeout(() => resolve({
+        focused, nestedPopover, popupAboveRoot, topHit,
+        enabledByChange, enabledByComposition, enabledByPaste: !saveBtn.disabled
+      }), 20);
+    })));
+    if (!editorCheck.focused || editorCheck.nestedPopover || !editorCheck.popupAboveRoot || !editorCheck.topHit ||
+        !editorCheck.enabledByChange || !editorCheck.enabledByComposition || !editorCheck.enabledByPaste) {
+      throw new Error(`Editor focus/stacking/sync regression: ${JSON.stringify(editorCheck)}`);
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => reviewApi.flush());
+    if (await page.evaluate(() => reviewApi.getComments().length) !== 0) {
+      throw new Error('Discarded comment resurrected as draft after Escape');
+    }
   } finally {
     await page.evaluate(() => {
       for (const name of ['offsetLeft', 'offsetTop', 'width', 'height']) delete visualViewport[name];
       document.querySelector('#popup-target')?.remove();
+      document.querySelector('#late-page-popover')?.remove();
       reviewApi.clearComments();
     });
     if (originalViewport) await page.setViewportSize(originalViewport);
