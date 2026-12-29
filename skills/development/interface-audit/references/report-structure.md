@@ -62,9 +62,9 @@ low scores to hide under-investigation.
 
 ### `## Improvement Candidates`
 
-For each credible candidate, name affected rows, expected benefit, behavior or
-architecture impact, and relative value. Use
-`None — no material improvement` when appropriate.
+Rank the coherent improvements worth pursuing across the audited boundaries.
+For each, name the affected rows, problem, expected benefit, and behavior or
+architecture impact. Use `None — no material improvement` when appropriate.
 
 ### `## Proposed Next Spec`
 
