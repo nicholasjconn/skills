@@ -80,12 +80,12 @@ function createHtmlReview(options) {
 .steward-review-hover { outline: 3px solid #3b82f6 !important; outline-offset: 2px !important; cursor: crosshair !important; }
 @keyframes steward-review-enter { from { opacity: 0; transform: translate(-50%,-8px) scale(.97); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
 @keyframes steward-review-status { from { opacity: 0; transform: translate(-50%,-3px); } to { opacity: 1; transform: translate(-50%,0); } }
-@keyframes steward-review-popup-in { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes steward-review-popup-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes steward-review-pin-in { from { opacity: 0; transform: translate(-50%,-50%) scale(.55); } to { opacity: 1; transform: translate(-50%,-50%) scale(1); } }
 @media (max-width: 520px) { #steward-review-root .sr-send-label { display: none; } #steward-review-root .sr-send { width: 38px; padding: 0; } .steward-review-popup .sr-hint { display: none; } .steward-review-popup textarea { font-size: 16px; } }
 :host, :host(:popover-open) { position: fixed !important; inset: unset !important; top: 0 !important; left: 0 !important; display: block; width: 0 !important; height: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: none !important; overflow: visible !important; background: transparent !important; color: inherit !important; pointer-events: none; z-index: 2147483647; }
-:host::backdrop, .steward-review-popup::backdrop, .steward-review-info::backdrop { display: none; }
-.steward-review-popup, .steward-review-popup:popover-open { position: fixed !important; margin: 0 !important; width: min(350px, calc(100vw - 24px)) !important; height: fit-content !important; overflow: auto !important; overscroll-behavior: contain; }
+:host::backdrop, .steward-review-info::backdrop { display: none; }
+.steward-review-popup { position: fixed !important; margin: 0 !important; width: min(350px, calc(100vw - 24px)) !important; height: fit-content !important; overflow: auto !important; overscroll-behavior: contain; }
 .steward-review-info, .steward-review-info:popover-open { position: fixed !important; margin: 0 !important; width: max-content !important; height: fit-content !important; overflow: visible !important; }
 @media (prefers-reduced-motion: reduce) { #steward-review-root, .steward-review-pin, .steward-review-popup, .steward-review-info, .steward-review-pin.sr-enter, .steward-review-popup.sr-enter, .steward-review-info.sr-enter, #steward-review-root .sr-status { animation: none; transition: none; } }
 `;
@@ -112,9 +112,9 @@ function createHtmlReview(options) {
   // Inline-important host geometry also protects the one node page CSS can
   // still reach from clipping, sizing, and pointer-event overrides.
   overlayLayer.style.cssText = 'position:fixed!important;inset:auto!important;top:0!important;left:0!important;display:block!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;background:transparent!important;pointer-events:none!important;z-index:2147483647!important';
-  // Keep the root open so browser automation and accessibility tooling can
-  // inspect the review controls; shadow CSS isolation does not depend on mode.
-  const overlayShadow = overlayLayer.attachShadow({mode: 'open'});
+  // Keep the root open and delegate focus so browser automation, macOS
+  // Accessibility / dictation tools, and Cmd+V resolve cleanly to the editor.
+  const overlayShadow = overlayLayer.attachShadow({mode: 'open', delegatesFocus: true});
   const overlayStyle = document.createElement('style');
   overlayStyle.textContent = overlayCss;
   overlayShadow.appendChild(overlayStyle);
@@ -511,7 +511,6 @@ function createHtmlReview(options) {
       if (infoRect) placeFixedElement(infoPanel, infoRect.left, infoRect.top, origin);
     }
     if (popup) {
-      showAsPopover(popup);
       placePopup(origin);
     }
     refreshComments();
@@ -522,7 +521,6 @@ function createHtmlReview(options) {
     if (overlayLayer.parentElement === host) {
       showOverlayLayer();
       if (infoPanel) showAsPopover(infoPanel);
-      if (popup) showAsPopover(popup);
       refreshComments();
       return;
     }
@@ -947,7 +945,6 @@ function createHtmlReview(options) {
     else if (draft) rememberDeletion(draft.id);
     if (draft?.provisionalId) removeHighlight(draft.provisionalId);
     if (popup) {
-      hideAsPopover(popup);
       popup.remove();
     }
     popup = null;
@@ -1083,7 +1080,6 @@ function createHtmlReview(options) {
     popup = document.createElement('div');
     popupPosition = {left: clientX + 14, top: clientY + 14};
     popup.className = 'steward-review-ui steward-review-popup';
-    popup.setAttribute('popover', 'manual');
     const number = item ? comments.indexOf(item) + 1 : null;
     popup.innerHTML = `
       <div class="sr-popup-head">
@@ -1104,11 +1100,10 @@ function createHtmlReview(options) {
       <div class="sr-error" role="status"></div>
     `;
     shieldReviewUi(popup);
-    // Focus-trapping dialog libraries reject focus outside their content.
-    // Keep the editor inside the active dialog so its textarea remains usable
-    // without weakening the page's production modal behavior.
+    // Keep the editor inside overlayLayer's existing top-layer shadow tree
+    // without nesting a second popover, which breaks macOS AX focus / paste.
     overlayShadow.appendChild(popup);
-    showAsPopover(popup);
+    showOverlayLayer();
     draft = item ? { item } : {
       ...target,
       id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
@@ -1124,16 +1119,30 @@ function createHtmlReview(options) {
     }
     const textarea = popup.querySelector('textarea');
     const save = popup.querySelector('.sr-save');
-    textarea.value = item ? item.comment : '';
-    save.disabled = !textarea.value.trim();
-    textarea.addEventListener('input', () => {
+    const focusEditor = () => {
+      if (!active || overlayLayer.inert || !popup || !textarea.isConnected) return;
+      textarea.focus({preventScroll: true});
+    };
+    const syncEditorState = () => {
+      if (!popup || !textarea.isConnected) return;
       save.disabled = !textarea.value.trim();
       rememberOpenDraft();
       queueDraftSave();
-    });
+    };
+    textarea.value = item ? item.comment : '';
+    save.disabled = !textarea.value.trim();
+    textarea.addEventListener('input', syncEditorState);
+    textarea.addEventListener('change', syncEditorState);
+    textarea.addEventListener('compositionend', syncEditorState);
+    textarea.addEventListener('paste', () => queueMicrotask(syncEditorState));
     textarea.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); savePopup(); }
       if (event.key === 'Escape') { event.preventDefault(); closePopup(); }
+    });
+    popup.addEventListener('pointerdown', (event) => {
+      if (event.target === textarea || event.target.closest('button')) return;
+      event.preventDefault();
+      focusEditor();
     });
     popup.querySelector('.sr-close').addEventListener('click', closePopup);
     save.addEventListener('click', savePopup);
@@ -1158,7 +1167,8 @@ function createHtmlReview(options) {
       dragHandle.addEventListener('pointerup', end);
       dragHandle.addEventListener('pointercancel', end);
     });
-    textarea.focus();
+    focusEditor();
+    requestAnimationFrame(focusEditor);
   };
 
   comments.forEach(ensurePin);
@@ -1265,8 +1275,14 @@ function createHtmlReview(options) {
     }
     const topPoint = toTopClientPoint(event.clientX, event.clientY, target, geometry) || anchor;
     // The pointerup handler opens the editor and leaves text mode before the
-    // same gesture's click. Consume that click so links cannot navigate.
-    textSelectionClickDocument = ownerDocumentOf(target);
+    // same gesture's click. Consume that click so links cannot navigate, and
+    // clear the flag after the current tick if a cross-element drag emits none.
+    const selectionDoc = ownerDocumentOf(target);
+    textSelectionClickDocument = selectionDoc;
+    setTimeout(() => {
+      if (textSelectionClickDocument === selectionDoc) textSelectionClickDocument = null;
+    }, 0);
+    selection.removeAllRanges();
     setMode('interact');
     openPopup(null, topPoint.x, topPoint.y, {
       targetType: 'text',
@@ -1562,7 +1578,6 @@ function createHtmlReview(options) {
   const hideReview = (saveWarning = '') => {
     setMode('interact');
     closeInfo();
-    if (popup) hideAsPopover(popup);
     if (saveWarning) {
       overlayLayer.classList.add('sr-completed');
       status.textContent = saveWarning;
