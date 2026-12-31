@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Writing"
+  short_description: "Write and review publication-ready research papers."
+  default_prompt: "Use $paper-writing to develop this research paper through evidence review, independent full drafts, synthesis, and tracked HTML review."

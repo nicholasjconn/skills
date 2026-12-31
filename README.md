@@ -20,6 +20,9 @@ gh skill install nicholasjconn/skills tools/request-human-html-review
 ## Steward
 
 - [`fact-check`](skills/steward/fact-check/): Produces a cited, claim-by-claim evidence report for content that needs verification.
+- [`paper-writing`](skills/steward/paper-writing/) develops a research paper
+  from source evidence through independent drafts, synthesis, LaTeX builds,
+  and tracked HTML review.
 - [`x-write`](skills/steward/x-write/): Turns Nick's rough dictation or source material into a draft X post or reply.
 
 ## Tools
